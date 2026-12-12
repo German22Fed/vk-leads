@@ -1,12 +1,12 @@
-import {currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.52.1';
-import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.52.1';
-import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.52.1';
-import {getBridge} from './vk-start.js?v=11.52.1';
-import {initCollector,collectorRequest} from './collector-ui.js?v=11.52.1';
-import {initHostedFeed,syncPeriodButtons} from './hosted-feed.js?v=11.52.1';
+import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.53';
+import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.53';
+import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.53';
+import {getBridge} from './vk-start.js?v=11.53';
+import {initCollector,collectorRequest} from './collector-ui.js?v=11.53';
+import {initHostedFeed,syncPeriodButtons} from './hosted-feed.js?v=11.53';
 const hostedFeed=location.hostname==='german22fed.github.io';
-import {DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.52.1';
-import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.52.1';
+import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.53';
+import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.53';
 const CONFIGURED_APP_ID=54829568;
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeImage=s=>{try{return new URL(s).protocol==='https:'?esc(s):'';}catch{return '';}};
@@ -19,10 +19,10 @@ const auth = new VkConnection({getBridge,onChange:()=>renderConnection()});
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
 function write(key,data){try{localStorage.setItem(key,JSON.stringify(data));return true;}catch{toast('Не удалось сохранить данные в браузере. Сделайте экспорт базы.');return false;}}
 let settings=read('radar.settings',{}), template=read('radar.template',DEFAULT_TEMPLATE);
-if(read('radar.template.version','')!=='grm-studio-v1'){template=DEFAULT_TEMPLATE;write('radar.template',template);write('radar.template.version','grm-studio-v1');}
+if(read('radar.template.version','')!=='grm-studio-1500-v2'){template=migrateOfferPrice(template);write('radar.template',template);write('radar.template.version','grm-studio-1500-v2');}
 const isVerifiedGroup=g=>isLeadFitGroup(g)&&Number.isFinite(g?.verifiedAt);
 const isFreshLead=g=>isVerifiedGroup(g)&&Number.isFinite(g?.members)&&g.members<=10000;
-let live=read('radar.live',[]);if(!Array.isArray(live))live=[];live=live.filter(g=>isVerifiedGroup(g));
+let live=read('radar.live',[]);if(!Array.isArray(live))live=[];live=live.filter(g=>isVerifiedGroup(g)||(isUsableGroup(g)&&(g.saved||g.status&&g.status!=='new')));
 const storedProgress=read('radar.leadState',{});
 const progressState=storedProgress&&typeof storedProgress==='object'&&!Array.isArray(storedProgress)?storedProgress:{};rememberProgress(progressState,live);live=personalArchive(live);
 const demo=[];
@@ -37,9 +37,10 @@ const groups=()=>mode==='demo'?demo:hostedFeed&&view==='discover'?
     Number.isFinite(g.verifiedAt)&&Number.isFinite(g.observation?.wallCheckedAt)&&
     !g.observation.wallError&&(!hostedSnapshotUpdatedAt||Date.now()-hostedSnapshotUpdatedAt<=6*3600000)):
   live;
-const persist=()=>{if(mode==='demo')return;rememberProgress(progressState,live);if(write('radar.leadState',progressState))write('radar.live',personalArchive(live));};
+const persist=()=>{if(mode==='demo')return;reconcileProgress(progressState,read('radar.leadState',{}));rememberProgress(progressState,live);if(write('radar.leadState',progressState))write('radar.live',personalArchive(live));};
+window.addEventListener('storage',event=>{if(event.key!=='radar.leadState')return;reconcileProgress(progressState,read('radar.leadState',{}));rememberProgress(progressState,live);render();});
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),5000);}
-function filters(){return {view,query:$('filterQuery').value.trim(),onlyNew:$('onlyNew').checked,needsDesign:$('needsDesign').checked,startingOnly:$('startingOnly').checked,exact:$('exact').checked,canMessage:$('canMessage').checked,period:$('period').value,dateBasis:$('dateBasis').value,minHours:$('minHours').value,maxHours:$('maxHours').value,allowDemo:mode==='demo',sort:$('sort').value};}
+function filters(){return {view,groupNames:$('groupNames').checked,query:$('filterQuery').value.trim(),onlyNew:$('onlyNew').checked,needsDesign:$('needsDesign').checked,startingOnly:$('startingOnly').checked,exact:$('exact').checked,canMessage:$('canMessage').checked,period:$('period').value,dateBasis:$('dateBasis').value,minHours:$('minHours').value,maxHours:$('maxHours').value,allowDemo:mode==='demo',sort:$('sort').value};}
 const statuses={new:'Не обработано',opened:'Диалог открыт',sent:'Предложение отправлено',replied:'Ответили',client:'Клиент',hidden:'Не подходит'};
 function render(){
  const viewport={x:window.scrollX,y:window.scrollY,focusId:document.activeElement?.id||''};
@@ -97,28 +98,28 @@ function selectPeriod(period){
  document.querySelectorAll('.nav[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
  $('mainContent').hidden=false;$('templateView').hidden=true;render();
 }
-function reset(){for(const id of ['onlyNew','exact','canMessage'])$(id).checked=false;$('filterQuery').value='';freshFilter=false;render();}
+function reset(){for(const id of ['onlyNew','exact','canMessage'])$(id).checked=false;$('filterQuery').value='';$('groupNames').checked=view==='discover';freshFilter=false;render();}
 let inputRenderTimer;
-for(const id of ['filterQuery','period','sort','onlyNew','needsDesign','startingOnly','exact','canMessage','dateBasis','minHours','maxHours']){const input=['filterQuery','minHours','maxHours'].includes(id);$(id).addEventListener(input?'input':'change',input?()=>{clearTimeout(inputRenderTimer);inputRenderTimer=setTimeout(render,140);}:render);}
+for(const id of ['filterQuery','period','sort','onlyNew','needsDesign','startingOnly','exact','canMessage','groupNames','dateBasis','minHours','maxHours']){const input=['filterQuery','minHours','maxHours'].includes(id);$(id).addEventListener(input?'input':'change',input?()=>{clearTimeout(inputRenderTimer);inputRenderTimer=setTimeout(render,140);}:render);}
 // Period controls only choose a criterion. The explicit update button performs the request.
 document.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>selectPeriod(b.dataset.period));
 $('dateBasis').addEventListener('change',()=>{freshFilter=false;snapshotMode=false;render();});
 $('exact').addEventListener('change',()=>{if($('exact').checked)$('needsDesign').checked=false;render();});
 $('needsDesign').addEventListener('change',()=>{if($('needsDesign').checked)$('exact').checked=false;render();});
 $('resetFilters').onclick=reset;$('emptyReset').onclick=reset;
-document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{view=el.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===el));$('crumb').textContent=el.textContent.trim().replace(/^[^А-Я]+/,'');$('mainContent').hidden=view==='templates';$('templateView').hidden=view!=='templates';if(view==='templates')$('templateText').value=template;if(view==='pipeline'||view==='saved'){$('period').value='';$('dateBasis').value='discovered';reset();}else if(view==='discover'){$('period').value='today';$('dateBasis').value='appeared';$('sort').value='new';$('onlyNew').checked=true;$('needsDesign').checked=true;}render();});
+document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{view=el.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===el));$('crumb').textContent=el.textContent.trim().replace(/^[^А-Я]+/,'');$('mainContent').hidden=view==='templates';$('templateView').hidden=view!=='templates';if(view==='templates')$('templateText').value=template;if(view==='pipeline'||view==='saved'){$('period').value='';$('dateBasis').value='discovered';reset();}else if(view==='discover'){$('period').value='today';$('dateBasis').value='appeared';$('sort').value='new';$('groupNames').checked=true;$('onlyNew').checked=true;$('exact').checked=false;$('needsDesign').checked=true;}render();});
 $('saveTemplate').onclick=()=>{const v=$('templateText').value.trim();if(!v)return toast('Введите текст предложения.');template=v;write('radar.template',v);toast('Шаблон сохранён');};
-$('readAll').onclick=()=>{const ids=visibleIds;groups().forEach(g=>{if(ids.has(g.id))g.seen=true;});persist();render();toast('Показанные сообщества отмечены просмотренными');};
+$('readAll').onclick=()=>{const ids=visibleIds;groups().forEach(g=>{if(ids.has(g.id)){g.seen=true;g.statusUpdatedAt=Date.now();}});persist();render();toast('Показанные сообщества отмечены просмотренными');};
 $('cards').onclick=e=>{const b=e.target.closest('button[data-action]');if(!b)return;const g=groups().find(x=>x.id===Number(b.closest('[data-id]').dataset.id));if(!g)return;
- if(b.dataset.action==='save'){g.saved=!g.saved;persist();render();return;}
+ if(b.dataset.action==='save'){g.saved=!g.saved;g.statusUpdatedAt=Date.now();persist();render();return;}
  if(b.dataset.action==='sent'){setStatus(g,'sent');toast('Отмечено как отправленное. Карточка находится в «В работе».');return;}
- if(b.dataset.action==='hide'){g.status='hidden';persist();render();toast('Убрано из ленты. Вернуть можно в разделе «В работе».');return;}
+ if(b.dataset.action==='hide'){g.status='hidden';g.statusUpdatedAt=Date.now();persist();render();toast('Убрано из ленты. Вернуть можно в разделе «В работе».');return;}
  if(b.dataset.action==='message'&&messagePending){toast('Дождитесь завершения открытия диалога.');return;}
  if(b.dataset.action==='message'){
   compose(g);
   return;
  }
- g.seen=true;persist();render();details(g);
+ g.seen=true;g.statusUpdatedAt=Date.now();persist();render();details(g);
 };
 async function verifyGroup(g){
  if(g.demo)return {ok:false,reason:'Демо-сообщество нельзя открыть в VK.'};

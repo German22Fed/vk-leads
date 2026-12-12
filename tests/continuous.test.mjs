@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {collectOnce,compactState,selectRechecks,scanIds,coverageReport} from '../server/continuous.mjs';
 import {validateFeed,feedOutcome} from '../dist/hosted-feed.js';
 import {filterGroups,creationTimestamp} from '../dist/core.js';
+import {CONTENT_FILTER_VERSION} from '../dist/vk-data.js';
 
 function fixture(){
   let now=Date.UTC(2026,9,30,10),phase=0,failed=false;
@@ -109,7 +110,7 @@ test('Hourly and 1-3h candidates precede a large morning backlog; fresh checks a
  const chosen=selectRechecks(records,now);assert.equal(chosen.length,402);
  assert.deepEqual(chosen.slice(0,2).map(r=>r.id),[501,502]);
  records[501].group.verifiedAt=records[501].wallCheckedAt=now;
- records[501].group.contentSafety={version:1,blocked:false};records[501].group.freshnessCheckedVersion=1;
+ records[501].group.contentSafety={version:CONTENT_FILTER_VERSION,blocked:false};records[501].group.freshnessCheckedVersion=1;
  assert.equal(selectRechecks(records,now).some(r=>r.id===501),false);
 });
 

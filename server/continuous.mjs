@@ -66,6 +66,7 @@ export function compactState(state,now){
 }
 export const eligible=(r, now)=>r.available===true && candidate(r) && !r.frontierWithdrawn &&
   r.group && isLeadFitGroup(r.group) && Number.isFinite(r.group.members) && r.group.members<=500 &&
+  r.group.contentSafety?.version===CONTENT_FILTER_VERSION &&
   r.group.freshnessCheckedVersion===FRESHNESS_VERSION && r.wallCheckedAt>=now-HOUR && !r.wallError && r.group.wallUnavailable===false &&
   r.group.verifiedAt>=now-HOUR && verdict(r,now)!=='older' && r.appearance.from>=now-DAY;
 

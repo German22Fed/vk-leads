@@ -1,6 +1,12 @@
-import {ownedPhotoDate,olderEvidence,startingBusiness,intervalInside} from './freshness.js?v=11.52.1';
-import {isAdultGroup, inspectContent} from './vk-data.js?v=11.52.1';
-export const DEFAULT_TEMPLATE="Здравствуйте!\n\nМеня зовут Герман, я профессиональный дизайнер и руководитель команды GRM Studio.\n\nПредлагаю профессиональное оформление вашего сообщества ВКонтакте, которое поможет выделиться среди конкурентов, повысить доверие клиентов и сделать ваш бизнес более привлекательным.\n\nЧто входит в оформление:\n• Разработка стильной обложки и аватара\n• Создание единого фирменного стиля\n• Дизайн кнопок меню и виджетов\n• Оформление карточек товаров и услуг\n• Разработка визуальных элементов сообщества\n\nСтоимость оформления — всего 2 000 ₽!\n\nСделаю ваше сообщество стильным, современным и привлекательным для потенциальных клиентов.\n\nПримеры моих работ:\nhttps://vk.ru/club240234680\nhttps://vk.ru/club239999236\nhttps://vk.ru/remonthomee\nhttps://vk.ru/club239566795\n\nХотели бы обновить оформление вашего сообщества? Буду рад сотрудничеству!\n\nОПЛАТА ТОЛЬКО ПОСЛЕ ПОЛНОГО ВЫПОЛНЕНИЯ РАБОТЫ!";
+import {uniqueLeads} from './lead-identity.js';
+import {ownedPhotoDate,olderEvidence,startingBusiness,intervalInside} from './freshness.js?v=11.53';
+import {isAdultGroup, inspectContent} from './vk-data.js?v=11.53';
+export const DEFAULT_TEMPLATE="Здравствуйте!\n\nМеня зовут Герман, я профессиональный дизайнер и руководитель команды GRM Studio.\n\nПредлагаю профессиональное оформление вашего сообщества ВКонтакте, которое поможет выделиться среди конкурентов, повысить доверие клиентов и сделать ваш бизнес более привлекательным.\n\nЧто входит в оформление:\n• Разработка стильной обложки и аватара\n• Создание единого фирменного стиля\n• Дизайн кнопок меню и виджетов\n• Оформление карточек товаров и услуг\n• Разработка визуальных элементов сообщества\n\nСтоимость оформления — всего 1 500 ₽!\n\nСделаю ваше сообщество стильным, современным и привлекательным для потенциальных клиентов.\n\nПримеры моих работ:\nhttps://vk.ru/club240234680\nhttps://vk.ru/club239999236\nhttps://vk.ru/remonthomee\nhttps://vk.ru/club239566795\n\nХотели бы обновить оформление вашего сообщества? Буду рад сотрудничеству!\n\nОПЛАТА ТОЛЬКО ПОСЛЕ ПОЛНОГО ВЫПОЛНЕНИЯ РАБОТЫ!";
+// Migrate the stored offer without erasing the user's wording or links.
+export function migrateOfferPrice(text) {
+ return (typeof text==='string'&&text.trim()?text:DEFAULT_TEMPLATE)
+  .replace(/(^|[^\d])2[ \u00a0\u202f]*000[ \u00a0\u202f]*(?:₽|руб(?:лей|ля|ль)?\.?|р\.)(?![а-я])/giu,(_,prefix)=>prefix+'1 500 ₽');
+}
 export function parseGroups(text){
  const tokens=text.trim().split(/[\s,;]+/).filter(Boolean), ids=[], invalid=[];
  for(let token of tokens){try{if(/^https?:\/\//i.test(token)){const u=new URL(token);if(!['vk.ru','vk.com','www.vk.ru','www.vk.com','m.vk.com','m.vk.ru'].includes(u.hostname))throw Error();token=u.pathname.replace(/^\/+|\/+$/g,'');}token=token.replace(/^(club|public)(?=\d+$)/,'');if(!/^(?:[1-9]\d*|[a-zA-Z][a-zA-Z0-9_.]{2,63})$/.test(token)||/^(app|id)\d+$/.test(token))throw Error();ids.push(token);}catch{invalid.push(token);}}
@@ -42,8 +48,8 @@ export function filterGroups(groups,f,now=Date.now()){
  if(f.view==='saved'&&!g.saved)return false;
  if(f.view==='pipeline'&&g.status==='new')return false;
  if(f.view!=='pipeline'&&g.status==='hidden')return false;
- if(f.view==='discover'&&['opened','sent','replied','client'].includes(g.status))return false;
- if(f.view==='discover'&&f.needsDesign&&g.avatar===true&&g.cover===true)return false;
+ if(f.view==='discover'&&(g.handledDuplicate||['opened','sent','replied','client'].includes(g.status)))return false;
+ if(f.view==='discover'&&f.needsDesign&&!f.exact&&g.avatar===true&&g.cover===true)return false;
  if(f.onlyNew&&g.seen)return false;
  if(f.exact&&!(g.posts>=2&&g.posts<=3&&g.avatar===true&&g.cover===true))return false;
  if(f.canMessage&&g.canMessage!==true)return false;
@@ -51,7 +57,10 @@ export function filterGroups(groups,f,now=Date.now()){
  if(f.dateBasis==='appeared'){const a=g.observation?.appearance;if(!hasCandidateInterval(g)||!intervalInside(a,window)||g.available!==true)return false;}
  if(f.dateBasis!=='id'&&(f.period||f.dateBasis==='created')){const at=timestamp(g);if(!window||!Number.isFinite(at)||at<window.from||at>window.to)return false;}
  return true;
- });return f.noSort?result:result.sort((a,b)=>f.sort==='id'?b.id-a.id:f.sort==='new'?(timestamp(b)||0)-(timestamp(a)||0):score(b).value-score(a).value);}
+ });
+ if(!f.noSort)result.sort((a,b)=>f.sort==='id'?b.id-a.id:f.sort==='new'?(timestamp(b)||0)-(timestamp(a)||0):score(b).value-score(a).value);
+ return uniqueLeads(result,{groupNames:f.view==='discover'&&f.groupNames,byIdOnly:f.view==='saved'||f.view==='pipeline'});
+}
 export function searchPlan(text,limit){
  const queries=[...new Set(text.split(/[\n;,]+/).map(s=>s.trim()).filter(Boolean))];
  if(!queries.length||queries.length>10)throw Error('Укажите от 1 до 10 тематик через запятую.');

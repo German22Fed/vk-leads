@@ -3,10 +3,11 @@ export const hasGroupName = row => cleanGroupName(row).length > 0;
 
 // Text screening is shared by the collector and the UI. It deliberately does
 // not claim to classify photos/videos, or treat a medical topic as pornography.
-export const CONTENT_FILTER_VERSION = 1;
+export const CONTENT_FILTER_VERSION = 2;
 const normalizeContent = text => String(text || '').normalize('NFKC').toLowerCase()
   .replace(/[\u200b-\u200f\u2060\ufeff]/g, '').replace(/ё/g, 'е');
 const adultPatterns = [
+  /(?:йони|yoni|лингам|lingam)[\s\S]{0,40}(?:массаж|massage)|(?:массаж|massage)[\s\S]{0,40}(?:йони|yoni|лингам|lingam)/u,
   /порн|эрот|хентай|хент(?:а|э)й|порнуха|онлифанс|онлифа(?:н|нс)/u,
   /(?:^|[^\p{L}])(?:porn\w*|erotic\w*|adult|hentai|xxx|nsfw|onlyfans|xvideos|pornhub|xhamster|redtube)(?=$|[^\p{L}])/u,
   /(?:^|[^\p{L}])(?:секс(?:а|ом)?|sex)(?=$|[^\p{L}])|(?:секс|sex)[_-]?(?:видео|video|chat|чат|услуг|знакомств|фото|онлайн|online|шоп|shop)/u,
@@ -19,15 +20,15 @@ export function hasAdultText(text) {
   if(adultPatterns.some(pattern => pattern.test(value)))return true;
   // Common mixed alphabet and spaced spellings, with boundaries to avoid
   // matching fragments in normal business names.
-  return /(?:^|[^\p{L}])(?:[пn]\W*[оo0]\W*[рp]\W*[нh]\W*[оo0]|p\W*[оo0]\W*r\W*n|[эe]\W*[рp]\W*[оo0]\W*[тt])(?=$|[^\p{L}])/u.test(value);
+  return /(?:^|[^\p{L}])(?:[пn][^\p{L}\p{N}]*[оo0][^\p{L}\p{N}]*[рp][^\p{L}\p{N}]*[нh][^\p{L}\p{N}]*[оo0]|p[^\p{L}\p{N}]*[оo0][^\p{L}\p{N}]*r[^\p{L}\p{N}]*n|[эe][^\p{L}\p{N}]*[рp][^\p{L}\p{N}]*[оo0][^\p{L}\p{N}]*[тt])(?=$|[^\p{L}])/u.test(value);
 }
 const adultCache=new WeakMap();
 export function isAdultGroup(row) {
   if(!row||typeof row!=='object')return false;
-  const values=[row.name,row.description,row.activity,row.category,row.status_text,row.contentSafety?.blocked];
+  const values=[row.name,row.description,row.activity,row.category,row.status_text,row.contentSafety?.blocked,row.contentSafety?.version];
   const cached=adultCache.get(row);
   if(cached&&values.every((v,i)=>v===cached.values[i]))return cached.result;
-  const result=row.contentSafety?.blocked===true||values.slice(0,5).some(hasAdultText);
+  const result=(row.contentSafety?.blocked===true&&(row.contentSafety.version===undefined||row.contentSafety.version===CONTENT_FILTER_VERSION))||values.slice(0,5).some(hasAdultText);
   adultCache.set(row,{values,result});return result;
 }
 export function inspectContent(row, items = []) {
@@ -74,6 +75,8 @@ export const isClientFitName = row => {
 // local businesses, experts and personal brands while keeping technical,
 // gaming and meaningless names out of the sales queue.
 const leadMarkers = [
+  'мягкая мебель','лэш','лешмейкер','наращивание','студия загара','моментальный загар','прическ','электромонтаж','авто-школа','частный детский сад','частного детского сада','уроки музыки','сувенир','подарочные боксы','трикотаж','одежда на заказ',
+  'металлоиздел','металлические изделия','памятник','мемориальн','гранит','ритуальн','секонд хенд','second hand','мыло ручной работы','свечевар','вязан','игрушки из фетра','картины на заказ','портрет на заказ','пасек','мед на продажу','сухой туман','апартамент','посуточно','продюсер','мониторинг транспорта',
   'реснич','ресенниц','лешмейкер','лэшмейкер','lash','nails','ногт','нейл','шугаринг','колорист','кератин','ботокс волос','афрокос','косоплет','трихолог','брадобрей',
   'мыловар','свечи','аромасвеч','керамик','гончар','ювелир','бижутер','handmade','hand made','хендмейд','хэндмейд','швея','вышивк','подарочные наборы',
   'автокондиционер','автостекл','автозвук','кузовной','диагностика авто','ремонт обуви','ремонт часов','ремонт телефонов','чистка ковров','дезинсекц','дезинфекц','прачеч','заточка',
@@ -86,36 +89,36 @@ const leadMarkers = [
   // Beauty, lashes, nails and body care
   'салон','парикмахер','барбершоп','бьюти','красот','косметолог','косметик','визаж','макияж','бров','ресниц','наращив','ламинирован','маникюр','педикюр','массаж','спа','стилист','эпиляц','депиляц','лазер','солярий','перманент','тату','пирсинг',
   // Furniture, interiors and made-to-order home goods
-  'мебел','кухн','шкаф','диван','матрас','кроват','кресл','стол','стул','интерьер','дизайн','декор','текстиль','штор','светильник','мебельный','кухонный','гардероб','корпусн','мягк','мебель на заказ','кухни на заказ',
+  'мебел','кухн','шкаф','диван','матрас','кроват','кресл','стол','стул','интерьер','дизайн','декор','текстиль','штор','светильник','мебельный','кухонный','гардероб','корпусн','мебель на заказ','кухни на заказ',
   // Construction, renovation and installation
   'ремонт','строител','отделк','отделоч','монтаж','электрик','сантех','окн','двер','потолк','натяжн','кровл','фасад','кирпич','бетон','сварк','кондиционер','вентиляц','клининг','уборк','химчист','утеплен','благоустрой','ландшафт','дизайн-проект',
   // Experts, education and professional services
-  'агентство','студия','центр','школа','курс','обучен','репетитор','детск','садик','логопед','дефектолог','психолог','психотерап','коуч','тренер','консульт','юрист','адвокат','нотариус','бухгалтер','аудитор','риэлтор','недвижим','ипотек','маркетинг','реклам','продвижен','таргет','копирайт','дизайнер','фриланс','эксперт','консалтинг','seo',
+  'агентство','студия','центр','школа','курс','обучен','репетитор','садик','логопед','дефектолог','психолог','психотерап','коуч','тренер','консульт','юрист','адвокат','нотариус','бухгалтер','аудитор','риэлтор','недвижим','ипотек','маркетинг','реклам','продвижен','таргет','копирайт','дизайнер','фриланс','эксперт','консалтинг','seo',
   // Retail, local shops, automotive and delivery
-  'магазин','маркет','бутик','шоурум','одежд','обув','сумк','аксессуар','ювелир','цвет','подар','игруш','канцеляр','книг','техник','электроник','телефон','компьютер','автосервис','автомойк','шиномонтаж','запчаст','такси','прокат','аренд','доставк','пункт выдачи','производств','фабрик','завод','опт','поставщик','дистрибьют',
+  'цветы','цветоч','детский центр','детский клуб','подарочные','подарки на заказ','магазин','маркет','бутик','шоурум','одежд','обув','сумк','аксессуар','ювелир','игруш','канцеляр','книг','техник','электроник','телефон','компьютер','автосервис','автомойк','шиномонтаж','запчаст','такси','прокат','аренд','доставк','пункт выдачи','производств','фабрик','завод','опт','поставщик','дистрибьют',
   // Food and hospitality
-  'кафе','ресторан','бар','кофейн','пекар','кондитер','торт','десерт','фастфуд','суши','пицц','шашлык','кейтеринг','ферм','продукт','мясн','сыр','вин','чай','кофе','доставка еды',
+  'кафе','ресторан','бар','кофейн','пекар','кондитер','торт','десерт','фастфуд','суши','пицц','шашлык','кейтеринг','ферм','продукт','мясн','сыр','чай','кофе','доставка еды',
   // Sports, events and travel
-  'фитнес','спорт','йог','пилатес','танц','хореограф','бассейн','бокс','кроссфит','туризм','путешеств','отель','гостиниц','баз отдыха','экскурс','фотограф','фотостуд','видеограф','свадьб','ведущ','музык','ивент','праздник','организац','прокат авто',
+  'фитнес','спорт','йог','пилатес','танц','хореограф','бассейн','бокс','кроссфит','туризм','отель','гостиниц','баз отдыха','экскурс','фотограф','фотостуд','видеограф','свадьб','ведущ','музык','ивент','праздник','прокат авто',
   // Health and care
-  'клиник','медицин','стоматолог','врач','здоров','реабилитац','ветеринар','аптек','диагностик','лаборатор','беремен','детокс','нутрициолог','диетолог','роддом','медцентр',
+  'клиник','медицин','стоматолог','врач','реабилитац','ветеринар','аптек','диагностик','лаборатор','беремен','детокс','нутрициолог','диетолог','роддом','медцентр',
   // Commercial identity signals. These are accepted only when the name has
   // another meaningful word, so a lone “Студия” or “Компания” is rejected.
-  'сервис','услуг','мастерская','мастер','проект','команд','компани','бренд','официальн','имя'
+  'сервис','услуг','мастерская','мастер','компани'
 ];
 const leadNoise = [
-  'казино','ставк','букмекер','крипт','форекс','трейдинг','инвест','ммм','сетевой','реферал','накрут','подписчик','слив','пробив','хак','чит','бот','парсер','гейм','игр','киберспорт','аниме','мем','фан-клуб','музыкальная группа','паблик мемов','новости','политик','религ','знакомств','чат знакомств','эрот','18+','adult','xxx','vpn','торрент','скачив','продаж аккаунт',
+  'казино','ставк','букмекер','крипт','форекс','трейдинг','инвест','ммм','сетевой','реферал','накрут','подписчик','слив','пробив','хак','чит','бот','парсер','гейм','игры','игровой сервер','геймер','киберспорт','аниме','мем','фан-клуб','музыкальная группа','паблик мемов','новости','политик','религ','знакомств','чат знакомств','эрот','18+','adult','xxx','vpn','торрент','скачив','продаж аккаунт',
   // Non-commercial projects and competitor/creator communities are not
   // outreach leads for a design studio.
-  'православ','подростк','декрет','нейрокоррекц','нейро','креатор','creator','ai','искусствен','лагер','летний лагерь','квн','техникум','университет','институт','вуз','гбдоу','детский сад','родитель','семья читает','фан-клуб','сообщество дизайнер','сообщество дизайнеров',
+  'православ','подростк','декрет','нейрокоррекц','нейро','креатор','creator','ai','искусственный интеллект','лагер','летний лагерь','квн','техникум','университет','институт','вуз','гбдоу','детский сад','родитель','семья читает','фан-клуб','сообщество дизайнер','сообщество дизайнеров',
   // Hobby, editorial and generic public pages are not paid-service leads.
   'книжн','читател','читаю','ведическ','некоммерч','волшебств','музык','танцевальн коллектив','клуб любител','официальная группа','дневник','орнитолог','спасен','птиц','кошк',
   // Large marketplaces and generic platforms are not individual design leads.
   'ozon','озон','wildberries','вайлдберриз','алиэкспресс','aliexpress','авито','яндекс маркет','сбермаркет','маркетплейс'
 ];
-const shortLeadMarkers = new Set(['бар','spa','спа','seo','имя','опт','стол','тату','йог','сыр','вин','чай','кофе']);
+const shortLeadMarkers = new Set(['бар','spa','спа','seo','опт','стол','тату','йог','сыр','чай','кофе']);
 const genericLeadNames = new Set([
-  'спорт','музыка','свадьба','бар','стол','магазин','маркет','центр','студия','сервис','услуги','мастер','проект','команда','компания',
+  'бокс','школа','танцы','подарок на новый год','спорт','музыка','свадьба','бар','стол','магазин','маркет','центр','студия','сервис','услуги','мастер','команда','компания',
   'подарки','туризм','путешествия','цветы','техника','обувь','одежда','здоровье','организация','организации','союз организаций'
 ]);
 const markerPatterns = new Map();
@@ -129,6 +132,8 @@ const markerMatches = (name, term) => {
   return markerPatterns.get(term).test(name);
 };
 const ambiguousNoise={
+  'ai':'ai',
+  'игры':'игр(?:ы|а|у|е|ой|ами|ах)',
   'бот':'бот(?:ы|ов|а|у|ом|ами|ах)?',
   'чит':'чит(?:ы|ов|ами|ах|ер[а-яё]*)?',
   'слив':'слив(?:ы|ов|а|у|ом|ами|ах)?',
@@ -143,28 +148,51 @@ const noiseMatches=(name,term)=>{
     new RegExp(`(?:^|[^\\p{L}\\p{N}])${term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`,'u');
   noisePatterns.set(term,regex);return regex.test(name);
 };
+const commercialOffer = text => /(?:^|[^\p{L}])(?:записаться|запись|записи|запишитесь|заказ|заказать|стоимость|прайс|цен[аы]|услуги|доставк|прода[еёю]|в наличии|изготов|оказыва[ею]|принима[ею]|аренда|руб(?:\W|$)|₽)/u.test(text);
+const competitor = name => /(?:дизайн|дизайнер|design|smm|смм|таргетолог|логотип|веб[ -]?студия|digital)/u.test(name)&&
+ !/интерьер|ландшафт|мебел|кухн|ногт|маникюр|одежд|украшен|флорист|дизайнерские игруш|архитектур|аэродизайн/u.test(name);
+function businessNoise(name, description='') {
+ const text=name+' '+description;
+ const exceptions=new Set();
+ if(/(?:уроки|обучение|школа|студия|репетитор).{0,30}(?:музык|вокал)|музыкальн[а-я]*\s+школ/u.test(text))exceptions.add('музык');
+ if(/груминг|зоосалон|ветеринар|передержк|зоомагазин|корм.{0,25}(?:продаж|магазин)|доктор.{0,60}(?:собак|кошек)/u.test(text)){exceptions.add('кошк');exceptions.add('птиц');}
+ if(/книжн[а-я]*\s+(?:магазин|лавк)|магазин\s+книг/u.test(text))exceptions.add('книжн');
+ if(/нейропсихолог|нейрологопед/u.test(text))exceptions.add('нейро');
+ if(/частн[а-я]*\s+детский сад/u.test(text))exceptions.add('детский сад');
+ return leadNoise.some(term=>!exceptions.has(term)&&noiseMatches(name,term));
+}
+function disqualifyingContext(row) {
+ const name=normalizeContent(cleanGroupName(row)),description=normalizeContent(row.description||'');
+ if(competitor(name))return true;
+ if(/^(?:тест|test)(?:$|[\s_])|(?:^|[\s|])(?:обзор[ыа]?|фан-клуб|личный блог)(?:$|[\s|])/u.test(name))return true;
+ if(!commercialOffer(name+' '+description)&&(
+   /(?:^|[^\p{L}])(?:в окн(?:е|ах)|на окн(?:е|ах)|по телефону|на двери|от двери|за .{0,30}дверью|в книге|в старой книге|в хорошей компании|восхищение красотой|красота природы|на старой фотографии|на чашке|запахом ванили|на позитив)(?=$|[^\p{L}])/u.test(name)||
+   /^(?:утренн|вечерн|тепл[ыа]|уютн|прян|сладк|ярк|тайн|мягк|легк|искренн|звонк)[а-я]*\s+(?:запах|вкус|луч|свет|чай |аромат|звон|кухня с |смех|узор|голос|смысл|кафетерий на |букет .{0,15}(?:полевых|садовых))/u.test(name)))return true;
+ if(/благотворитель|волонтер|контракт\s+сво|маскировочн[а-я]*\s+сет|курс на изобилие|проекты для творческой самореализации/u.test(name))return true;
+ if(/black russia|майнкрафт|minecraft|roblox|samp|gta\s*(?:5|v|rp)|продаж[а-я]*\s+звезд\s+телеграм/u.test(name+' '+description))return true;
+ if(/^(?:вязание(?: крючком)?|гранит науки)$/u.test(name)&&!commercialOffer(description))return true;
+ if(/совместное вязание|рецепты каждый день|выгодные находки|китайские находки|находки с удовольствием|про покупки/u.test(name))return true;
+ if(/партнерские ссылки|интересные находки с wildberries|косметика, уход, личный опыт|будни молодой мамы/u.test(description))return true;
+ if(/делаем дизайн на заказ|услуги рекламы|оформление сообществ|разработк[а-я]* логотип/u.test(description)&&! /интерьер|ландшафт|мебел/u.test(name+' '+description))return true;
+ if(/учебный проект|тестовый проект|школьный|школа\s*№|мбоу|мбдоу|гбоу|помощь\s+(?:диванычу|животным)|сбор средств|фанат|воненизм|плейлист|обзор маникюра/u.test(name))return true;
+ if(/(?:проверь|забери|получи|проверке).{0,35}(?:подарок|бонус)|(?:подарок|бонус).{0,35}(?:провер|завтра|ждет|теб|готов)/u.test(name))return true;
+ if(!commercialOffer(description)&&(/^(?:я и мои|заметки|разно\s*\(|мы [«" ]*любим)|путешествия|триатлон|брендология|архитектор будущего/u.test(name)||
+   /делюсь тем, что пробую|советы по уходу за собой|издеваемся над рекламой|вымышленные герои|идеи на каждый день|висит в шкафу|одежда, которая задает настроение/u.test(description)))return true;
+ return false;
+}
 // Reject personal diaries and gift-bait names before both name and description
 // matching, so copied commercial descriptions cannot undo this exclusion.
 const excludedLeadName = name => /^(?:наша\s+свадьба|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\s+свадьба)|психологам\s+и\s+клиентам\s+для/u.test(name)||
   /(?:тебя|тебе|твой|для тебя).*(?:подарок|сюрприз|бонус|талон)|(?:подарок|сюрприз|бонус).*(?:ждет|ждёт|приберегли|спешит)|(?:бонус|плюс).{0,25}(?:к празднику|перед праздником)|(?:перед праздником).*(?:бонус|подарок)|завтра\s+проверь\s+свой\s+подарок|затеял[аи]?\s+ремонт/u.test(name)||
   ['красота и здоровье','все о красоте','всё о красоте'].includes(name.trim());
 export const isLeadFitName = row => {
-  if (!isClientFitName(row) || isAdultGroup(row)) return false;
-  const name = cleanGroupName(row).toLowerCase();
+  if (!isClientFitName(row) || isAdultGroup(row) || disqualifyingContext(row)) return false;
+  const name = normalizeContent(cleanGroupName(row));
   if(excludedLeadName(name))return false;
   if(/^(?:наша\s+свадьба|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\s+свадьба)|психологам\s+и\s+клиентам\s+для/u.test(name))return false;
   if(/^(?:сладкая\s+)?(?:шоколадка|зефирка|вареник|пельмень|капкейк|пряник)$/u.test(name))return false;
   if(/(?:тебя|тебе|твой|для тебя).*(?:подарок|сюрприз)|(?:подарок|сюрприз).*(?:ждет|ждёт|приберегли)|выживание\s+\d+\s+дней|школьный\s+медиа\s*центр|^вкр\s*\d/u.test(name))return false;
-  const commercialMusic=/музыкальн[а-я]*\s+школ|школ[а-я]*\s+музык/u.test(name);
-  const petService=/груминг|зоосалон|ветеринар|передержк|зоомагазин/u.test(name);
-  const exceptions=new Set();
-  if(commercialMusic)exceptions.add('музык');
-  if(petService){exceptions.add('кошк');exceptions.add('птиц');}
-  if(/книжн[а-я]*\s+(?:магазин|лавк)|магазин\s+книг/u.test(name))exceptions.add('книжн');
-  if(/нейропсихолог|нейрологопед/u.test(name))exceptions.add('нейро');
-  if(/магазин.{0,30}игруш|игруш[а-я]*.{0,30}(?:магазин|на заказ)/u.test(name))exceptions.add('игр');
-  if(/частн[а-я]*\s+детский сад/u.test(name))exceptions.add('детский сад');
-  if (leadNoise.some(term => !exceptions.has(term) && noiseMatches(name,term))) return false;
+  if(businessNoise(name, normalizeContent(row.description||'')))return false;
   const compactName = name.replace(/[«»"'“”]/g, '').replace(/\s+/g, ' ').trim();
   if (genericLeadNames.has(compactName)||['красота и здоровье','все о красоте','всё о красоте'].includes(compactName)) return false;
   // VK's frontier can return concatenated placeholder-like names. Keep
@@ -176,7 +204,7 @@ export const isLeadFitName = row => {
   // two-word fallback admitted names such as “Мама”, “Ozon” and gibberish.
   const hits = leadMarkers.filter(term => markerMatches(name, term));
   if (!hits.length) return false;
-  const genericOnly = hits.every(term => ['агентство','студия','центр','сервис','услуг','мастерская','мастер','проект','команд','компани','бренд','официальн','имя'].includes(term));
+  const genericOnly = hits.every(term => ['агентство','студия','центр','сервис','услуг','мастерская','мастер','компани'].includes(term));
   if (genericOnly) {
     const words = name.split(/[^a-zа-яё]+/i).filter(Boolean);
     if (words.length < 2 || words.filter(word => word.length >= 4 && !hits.some(term => word.includes(term))).length < 1) return false;
@@ -185,21 +213,20 @@ export const isLeadFitName = row => {
 };
 export const isClientFitGroup = row => isUsableGroup(row) && isClientFitName(row);
 export function businessDescriptionMatch(row){
-  const name=cleanGroupName(row).toLowerCase();
-  if(excludedLeadName(name))return false;
-  if(!isClientFitName(row)||isAdultGroup(row)||name.length>100||/^(мама|папа|брат|сестра|семья|тест|test|привет)$/u.test(name)||leadNoise.some(term=>noiseMatches(name,term)))return false;
+  const name=normalizeContent(cleanGroupName(row));
+  if(excludedLeadName(name)||disqualifyingContext(row))return false;
+  if(!isClientFitName(row)||isAdultGroup(row)||name.length>100||/^(мама|папа|брат|сестра|семья|тест|test|привет)$/u.test(name)||businessNoise(name,normalizeContent(row.description||'')))return false;
   const letters=name.replace(/[^a-zа-яё]/gu,'');
   if(letters.length<3||!/[аеёиоуыэюяaeiouy]/u.test(letters)||/(.)\1{3}/u.test(letters))return false;
   const description=String(row.description||'').toLowerCase().slice(0,5000);
   // A brand/name alone is insufficient. Require a concrete service and an
   // explicit commercial offer, not simply VK's broad activity category.
-  return /маникюр|педикюр|ресниц|бров|парикмахер|косметолог|психолог|репетитор|мебел|кухни на заказ|клининг|торты на заказ|ремонт|пошив|груминг|фотосесс|флорист/u.test(description)&&
-    /(?:^|[^\p{L}])(?:запис[ьи]|записаться|заказ|стоимость|прайс|цены|руб(?:\W|$)|₽|оказыва[ею]|услуги|доставка)/u.test(description);
+  return leadMarkers.some(term=>!['студия','центр','мастер','эксперт','сервис','компани','услуг','школа'].includes(term)&&markerMatches(description,term))&&commercialOffer(description);
 }
 const leadCache=new WeakMap();
 export const isLeadFitGroup = row => {
   if(!row||typeof row!=='object')return false;
-  const values=[row.id,row.name,row.deactivated,row.description,row.activity,row.category,row.status_text,row.contentSafety?.blocked];
+  const values=[row.id,row.name,row.deactivated,row.description,row.activity,row.category,row.status_text,row.contentSafety?.blocked,row.contentSafety?.version];
   const cached=leadCache.get(row);
   if(cached&&values.every((v,i)=>v===cached.values[i]))return cached.result;
   const result=isUsableGroup(row)&&(isLeadFitName(row)||businessDescriptionMatch(row));
