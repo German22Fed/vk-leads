@@ -94,3 +94,12 @@ test('Live count follows period changes before refresh and preserves collector e
  syncFeedCount(5,root);
  assert.equal(elements.cloudStatus.textContent,'Ошибка 500');
 });
+
+test('Neighbourhood listings and one-off personal sales are not business offers',()=>{
+ const fit=(name,description)=>isLeadFitGroup({id:42,name,description});
+ assert.equal(fit('Гатчина родимая','Новости района. Барахолка. Услуги. Попутчики. Недвижимость.'),false);
+ assert.equal(fit('Нажмите для информации','Продается все. Комбинезон, звонить по телефону.'),false);
+ assert.equal(fit('Студия Москвы','Заказать изготовление и монтаж пластиковых окон'),true);
+ assert.equal(fit('Магазин мебели','Доставка по всему городу. Отдам даром образцы тканей.'),true);
+ assert.equal(fit('Школа вокала','Запись на уроки'),true);
+});

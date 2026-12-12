@@ -167,6 +167,11 @@ function businessNoise(name, description='') {
 function disqualifyingContext(row) {
  const name=normalizeContent(cleanGroupName(row)),description=normalizeContent(row.description||'');
  if(competitor(name))return true;
+ // A district noticeboard can list multiple service words without selling a service.
+ if(/барахолк|отдам даром|доска объявлений|куплю продам/u.test(name+' '+description)&&
+   /новости (?:города|района)|попутчики|потеряшки|подработка|размещайте объявления|ваши объявления/u.test(description))return true;
+ if(/^(?:нажмите (?:для информации|сюда)|продаю свои вещи|распродажа личных вещей|продам личные вещи)(?:$|[^\p{L}])/u.test(name))return true;
+ if(/^(?:школа по уму|школа жизни|школа мечты)$/u.test(name)&&!commercialOffer(description))return true;
  if(/род[.]?\s*комитет|история (?:села|города|деревни|района)|(?:^|\s)\d+(?:[,.]\d+)?\s*класс(?:\s|$)|(?:^|\s)в курсе(?:\s|$)|(?:^|\s)дневник|(?:^|\s)записки |^(?:все (?:про|о) |кухня (?:с |рецепт)|девушки в |свадьба .{1,35} и |танцуй |яндекс спорт|танцы минус)|боевой мастер|подключение к яндекс такси|работа яндекс такси|мастерство для жизни|спортивная семья|(?:бьюти|модные)[ -]находки/u.test(name))return true;
  if(/праздник/u.test(name)&&/завтра|сумм|выгод|прибав|бонус|сюрприз|жд[ие]|щедрее/u.test(name)&&!commercialOffer(description))return true;
  if(/^(?:тест|test)(?:$|[\s_])|(?:^|[\s|])(?:обзор[ыа]?|фан-клуб|личный блог)(?:$|[\s|])/u.test(name))return true;

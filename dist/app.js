@@ -1,12 +1,12 @@
-import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.53.1';
-import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.53.1';
-import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.53.1';
-import {getBridge} from './vk-start.js?v=11.53.1';
-import {initCollector,collectorRequest} from './collector-ui.js?v=11.53.1';
-import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.53.2';
+import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.53.3';
+import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.53.3';
+import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.53.3';
+import {getBridge} from './vk-start.js?v=11.53.3';
+import {initCollector,collectorRequest} from './collector-ui.js?v=11.53.3';
+import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.53.3';
 const hostedFeed=location.hostname==='german22fed.github.io';
-import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.53.1';
-import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.53.1';
+import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.53.3';
+import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.53.3';
 const CONFIGURED_APP_ID=54829568;
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeImage=s=>{try{return new URL(s).protocol==='https:'?esc(s):'';}catch{return '';}};
@@ -30,7 +30,7 @@ let currentPage=1,pageCriteria='',visibleIds=new Set(),lastCardsHTML='';
 let serverConnected=false,hostedSnapshotUpdatedAt=0;let hostedSnapshotIds=new Set();
 function restoreViewport(viewport){
  const apply=()=>{try{if(Math.abs(window.scrollX-viewport.x)>1||Math.abs(window.scrollY-viewport.y)>1)window.scrollTo({left:viewport.x,top:viewport.y,behavior:'auto'});}catch{};if(viewport.focusId){const el=document.getElementById(viewport.focusId);if(el&&el!==document.activeElement)try{el.focus({preventScroll:true});}catch{}}};
- apply();if(typeof requestAnimationFrame==='function')requestAnimationFrame(apply);
+ apply(); // A deferred scroll here can override the next tap or a new scroll gesture.
 }
 const groups=()=>mode==='demo'?demo:hostedFeed&&view==='discover'?
   currentSnapshotRows(live,hostedSnapshotIds,hostedSnapshotUpdatedAt).filter(g=>isLeadFitGroup(g)&&
