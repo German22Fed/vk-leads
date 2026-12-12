@@ -75,3 +75,8 @@ test('Handling a lead immediately hides its clone without inventing a sent messa
  rows[0].status='new';rememberProgress(progress,rows);
  assert.equal(filterGroups(rows,{view:'discover'}).length,1);
 });
+
+test('Place names, school pages, gift bait and photo archives do not qualify on weak words alone',()=>{
+ for(const name of ['Встречи | Курск','Наша Екатериновка: история села в фотографиях','Род. Комитет. Школа','Тверь в курсе','Завтра твой праздник, и сумма уже ждёт','2,4 класс заборье','Всё про компьютеры','Книга к чаю','Утренний чай с душистой лесной мятой'])assert.equal(isLeadFitGroup({id:1,name}),false,name);
+ for(const name of ['Фотограф Анна','Кухни Эконом','Клуб танцев','Организация праздников','Окна в Туле','Курсы английского','Турагентство Ветер','Праздники под ключ'])assert.equal(isLeadFitGroup({id:1,name}),true,name);
+});

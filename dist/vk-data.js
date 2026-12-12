@@ -75,7 +75,7 @@ export const isClientFitName = row => {
 // local businesses, experts and personal brands while keeping technical,
 // gaming and meaningless names out of the sales queue.
 const leadMarkers = [
-  'мягкая мебель','лэш','лешмейкер','наращивание','студия загара','моментальный загар','прическ','электромонтаж','авто-школа','частный детский сад','частного детского сада','уроки музыки','сувенир','подарочные боксы','трикотаж','одежда на заказ',
+  'террасная доска','пиломатериал','столяр','металлоконструкц','изделия из дерева','окна пвх','оконн','дверн','двери','огражден','заборы','турфирм','турагент','авторские туры','организация праздников','праздники под ключ','аниматор','праздничное агентство','фотоуслуг','фото на документы','фотосесс','юридическ','шиномонтаж','спецодежд','автомеханик','мягкая мебель','лэш','лешмейкер','наращивание','студия загара','моментальный загар','прическ','электромонтаж','авто-школа','частный детский сад','частного детского сада','уроки музыки','сувенир','подарочные боксы','трикотаж','одежда на заказ',
   'металлоиздел','металлические изделия','памятник','мемориальн','гранит','ритуальн','секонд хенд','second hand','мыло ручной работы','свечевар','вязан','игрушки из фетра','картины на заказ','портрет на заказ','пасек','мед на продажу','сухой туман','апартамент','посуточно','продюсер','мониторинг транспорта',
   'реснич','ресенниц','лешмейкер','лэшмейкер','lash','nails','ногт','нейл','шугаринг','колорист','кератин','ботокс волос','афрокос','косоплет','трихолог','брадобрей',
   'мыловар','свечи','аромасвеч','керамик','гончар','ювелир','бижутер','handmade','hand made','хендмейд','хэндмейд','швея','вышивк','подарочные наборы',
@@ -131,6 +131,9 @@ const markerMatches = (name, term) => {
   // an incidental substring inside a personal name is not a niche.
   return markerPatterns.get(term).test(name);
 };
+// Common words (and stems such as 'курс' in 'Курск') need business context.
+const weakMarkers=new Set(['курс','праздник','книг','реклам','маркетинг','продвижен','фриланс','спорт','фотограф','танц','телефон','красот','компьютер','компани','школа','печи','окн','двер','чай','кофе','забор','ферм','гардероб','шарик','кухн']);
+const concreteWeak=/(?:^|[^\p{L}])(?:фотограф(?:ы|а)?|кухн[ия]|окн[ао]|двер[ьи]|забор(?:ы|ов)?|печ[ьи]|ферм(?:а|ер[а-я]*)|курсы?|школа|спортивн[а-я]+ (?:клуб|зал|секци[яи])|бальные танцы|клуб танцев|танцевальная студия|танцы для|компьютерн[а-я]+ (?:клуб|мастер|сервис)|кофе с собой|чайная|гардеробные|мастер красоты|компания)(?=$|[^\p{L}])/u;
 const ambiguousNoise={
   'ai':'ai',
   'игры':'игр(?:ы|а|у|е|ой|ами|ах)',
@@ -164,6 +167,8 @@ function businessNoise(name, description='') {
 function disqualifyingContext(row) {
  const name=normalizeContent(cleanGroupName(row)),description=normalizeContent(row.description||'');
  if(competitor(name))return true;
+ if(/род[.]?\s*комитет|история (?:села|города|деревни|района)|(?:^|\s)\d+(?:[,.]\d+)?\s*класс(?:\s|$)|(?:^|\s)в курсе(?:\s|$)|(?:^|\s)дневник|(?:^|\s)записки |^(?:все (?:про|о) |кухня (?:с |рецепт)|девушки в |свадьба .{1,35} и |танцуй |яндекс спорт|танцы минус)|боевой мастер|подключение к яндекс такси|работа яндекс такси|мастерство для жизни|спортивная семья|(?:бьюти|модные)[ -]находки/u.test(name))return true;
+ if(/праздник/u.test(name)&&/завтра|сумм|выгод|прибав|бонус|сюрприз|жд[ие]|щедрее/u.test(name)&&!commercialOffer(description))return true;
  if(/^(?:тест|test)(?:$|[\s_])|(?:^|[\s|])(?:обзор[ыа]?|фан-клуб|личный блог)(?:$|[\s|])/u.test(name))return true;
  if(!commercialOffer(name+' '+description)&&(
    /(?:^|[^\p{L}])(?:в окн(?:е|ах)|на окн(?:е|ах)|по телефону|на двери|от двери|за .{0,30}дверью|в книге|в старой книге|в хорошей компании|восхищение красотой|красота природы|на старой фотографии|на чашке|запахом ванили|на позитив)(?=$|[^\p{L}])/u.test(name)||
@@ -204,6 +209,7 @@ export const isLeadFitName = row => {
   // two-word fallback admitted names such as “Мама”, “Ozon” and gibberish.
   const hits = leadMarkers.filter(term => markerMatches(name, term));
   if (!hits.length) return false;
+  if(hits.every(term=>weakMarkers.has(term))&&!concreteWeak.test(name)&&!commercialOffer(name+' '+normalizeContent(row.description)))return false;
   const genericOnly = hits.every(term => ['агентство','студия','центр','сервис','услуг','мастерская','мастер','компани'].includes(term));
   if (genericOnly) {
     const words = name.split(/[^a-zа-яё]+/i).filter(Boolean);
@@ -218,10 +224,10 @@ export function businessDescriptionMatch(row){
   if(!isClientFitName(row)||isAdultGroup(row)||name.length>100||/^(мама|папа|брат|сестра|семья|тест|test|привет)$/u.test(name)||businessNoise(name,normalizeContent(row.description||'')))return false;
   const letters=name.replace(/[^a-zа-яё]/gu,'');
   if(letters.length<3||!/[аеёиоуыэюяaeiouy]/u.test(letters)||/(.)\1{3}/u.test(letters))return false;
-  const description=String(row.description||'').toLowerCase().slice(0,5000);
+  const description=normalizeContent(row.description).slice(0,5000);
   // A brand/name alone is insufficient. Require a concrete service and an
   // explicit commercial offer, not simply VK's broad activity category.
-  return leadMarkers.some(term=>!['студия','центр','мастер','эксперт','сервис','компани','услуг','школа'].includes(term)&&markerMatches(description,term))&&commercialOffer(description);
+  return commercialOffer(description)&&leadMarkers.some(term=>!['студия','центр','мастер','эксперт','сервис','компани','услуг','школа'].includes(term)&&markerMatches(description,term));
 }
 const leadCache=new WeakMap();
 export const isLeadFitGroup = row => {
