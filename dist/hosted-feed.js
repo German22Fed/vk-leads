@@ -25,6 +25,20 @@ export function validateFeed(data,now=Date.now()){
     seen.add(g.id);return true;
   })};
 }
+const countLabel='В выбранном периоде с текущими фильтрами: ';
+export function syncFeedCount(count,root=document){
+  for(const id of ['cloudStatus','searchFeedback']){
+    const el=root.getElementById(id);
+    if(!el)continue;
+    const label=el.textContent;
+    const start=label.indexOf(countLabel);
+    if(start===-1)continue;
+    const offset=start+countLabel.length;
+    const tail=label.slice(offset).replace(/^\d+(?=\.)/,String(count));
+    const updated=label.slice(0,offset)+tail;
+    if(updated!==label)el.textContent=updated;
+  }
+}
 export function feedOutcome(data,count=data.groups.length){
   const code=data.collector?.errorCode;
   if(code==='missing_token')return {kind:'blocked',title:'Сборщик не подключён',message:'В GitHub отсутствует VK_SERVICE_TOKEN. Добавьте сервисный ключ и запустите сборщик. Вход в VK внутри приложения не подключает сервер.',setup:true};
@@ -34,7 +48,7 @@ export function feedOutcome(data,count=data.groups.length){
   if(data.stale)return {kind:'error',title:'Сборщик временно недоступен',message:'Последний снимок старше шести часов и больше не используется для выдачи. GitHub Actions продолжит автоматические попытки; откройте журнал, если задержка сохраняется.',setup:true};
   if(data.observation?.checked>0 && data.observation.tracked===0 && !data.observation.frontierProbes)return {kind:'blocked',title:'VK отвечает, но история новых ID не накоплена',message:`Проверено ID: ${data.observation.checked}. Доступных сообществ: ${data.observation.usable}. Ответов об удалённых или недоступных группах: ${data.observation.deleted}. Такие ответы не доказывают, что сообщество ещё не создано, и не попадают в ленту. Сборщик продолжит проверки по расписанию, но появление карточек пока не подтверждено.`,setup:false};
   const delayed=data.degraded;
-  return {kind:delayed?'warning':'ready',title:delayed?'Обновление задержано':count?'Свежие кандидаты обновлены':'Подходящих кандидатов пока нет',message:`В выбранном периоде с текущими фильтрами: ${count}. Всего в общей ленте: ${data.groups.length}. Последняя успешная проверка: ${new Date(data.updatedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК.`+(delayed?' Показан последний рабочий снимок; GitHub Actions продолжит обновление автоматически.':'')+(data.observation?` Проверено ID: ${data.observation.checked}; доступны: ${data.observation.usable}; заглушки: ${data.observation.deleted}.`:'')+(count?' Дата регистрации не подтверждена.':' Карточки появятся после подходящего перехода ID и проверки стены. Изменение фильтра не создаёт новые данные.'),setup:false};
+  return {kind:delayed?'warning':'ready',title:delayed?'Обновление задержано':data.groups.length?'Лента обновлена':'В общей ленте пока нет кандидатов',message:`${countLabel}${count}. Всего в общей ленте: ${data.groups.length}. Последняя успешная проверка: ${new Date(data.updatedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК.`+(delayed?' Показан последний рабочий снимок; GitHub Actions продолжит обновление автоматически.':'')+(data.observation?` Проверено ID: ${data.observation.checked}; доступны: ${data.observation.usable}; заглушки: ${data.observation.deleted}.`:'')+' Дата регистрации не подтверждена.',setup:false};
 }
 export function coverageText(data){
   const c=data.coverage;if(!c)return 'Полная статистика охвата появится после следующего запуска сборщика.';

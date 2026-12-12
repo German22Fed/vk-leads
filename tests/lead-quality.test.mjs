@@ -80,3 +80,17 @@ test('Place names, school pages, gift bait and photo archives do not qualify on 
  for(const name of ['Встречи | Курск','Наша Екатериновка: история села в фотографиях','Род. Комитет. Школа','Тверь в курсе','Завтра твой праздник, и сумма уже ждёт','2,4 класс заборье','Всё про компьютеры','Книга к чаю','Утренний чай с душистой лесной мятой'])assert.equal(isLeadFitGroup({id:1,name}),false,name);
  for(const name of ['Фотограф Анна','Кухни Эконом','Клуб танцев','Организация праздников','Окна в Туле','Курсы английского','Турагентство Ветер','Праздники под ключ'])assert.equal(isLeadFitGroup({id:1,name}),true,name);
 });
+
+import {feedOutcome,syncFeedCount} from '../dist/hosted-feed.js';
+test('Live count follows period changes before refresh and preserves collector errors',()=>{
+ const state=feedOutcome({status:'ok',groups:[{},{}],updatedAt:Date.now()},0);
+ const elements={cloudStatus:{textContent:state.message},searchFeedback:{textContent:state.title+'. '+state.message}};
+ const root={getElementById:key=>elements[key]};
+ for(const count of [28,54,0]){
+   syncFeedCount(count,root);
+   for(const el of Object.values(elements))assert.ok(el.textContent.includes('фильтрами: '+count+'. Всего в общей ленте: 2.'));
+ }
+ elements.cloudStatus.textContent='Ошибка 500';
+ syncFeedCount(5,root);
+ assert.equal(elements.cloudStatus.textContent,'Ошибка 500');
+});

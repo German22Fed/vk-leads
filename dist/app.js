@@ -3,7 +3,7 @@ import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.
 import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.53.1';
 import {getBridge} from './vk-start.js?v=11.53.1';
 import {initCollector,collectorRequest} from './collector-ui.js?v=11.53.1';
-import {initHostedFeed,syncPeriodButtons} from './hosted-feed.js?v=11.53.1';
+import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.53.2';
 const hostedFeed=location.hostname==='german22fed.github.io';
 import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.53.1';
 import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.53.1';
@@ -44,7 +44,7 @@ function filters(){return {view,groupNames:$('groupNames').checked,query:$('filt
 const statuses={new:'Не обработано',opened:'Диалог открыт',sent:'Предложение отправлено',replied:'Ответили',client:'Клиент',hidden:'Не подходит'};
 function render(){
  const viewport={x:window.scrollX,y:window.scrollY,focusId:document.activeElement?.id||''};
- const all=groups(), f=filters(), baseList=filterGroups(all,f), list=freshFilter&&view==='discover'?baseList.filter(g=>freshSessionIds.has(g.id)):baseList;
+ const renderTime=Date.now(), all=groups(), f=filters(), baseList=filterGroups(all,f,renderTime), list=freshFilter&&view==='discover'?baseList.filter(g=>freshSessionIds.has(g.id)):baseList;
  const criteria=JSON.stringify({...f,freshFilter});if(criteria!==pageCriteria){currentPage=1;pageCriteria=criteria;}
  const page=pageSlice(list,currentPage);currentPage=page.page;visibleIds=new Set(page.rows.map(g=>g.id));
  const created=f.dateBasis==='created',appeared=f.dateBasis==='appeared',byId=f.dateBasis==='id';
@@ -62,10 +62,11 @@ function render(){
  if(hostedFeed)document.querySelectorAll('[data-cloud-period],[data-period]').forEach(b=>{
   b.dataset.label??=b.textContent;
   const period=b.dataset.cloudPeriod??b.dataset.period;
-  if(!periodCounts.has(period))periodCounts.set(period,filterGroups(all,{...f,view:'discover',dateBasis:'appeared',period,noSort:true},Date.now()).length);
+  if(!periodCounts.has(period))periodCounts.set(period,filterGroups(all,{...f,view:'discover',dateBasis:'appeared',period,noSort:true},renderTime).length);
   b.textContent=b.dataset.label+' · '+periodCounts.get(period);
   b.title='Количество с вашими фильтрами. Обработанные карточки исключены. Время — наблюдение, не регистрация.';
  });
+ if(hostedFeed&&view==='discover')syncFeedCount(list.length);
  const unknown=all.filter(g=>creationTimestamp(g,mode==='demo')===null).length;
  $('creationNotice').textContent=snapshotMode&&f.dateBasis==='discovered'?'Свежий снимок VK загружен сейчас. После накопления наблюдений периоды будут показывать сообщества, появившиеся именно в выбранном интервале.':appeared?'Показаны кандидаты по переходу ID в доступное состояние. Это оценка новизны, не подтверждённая дата создания; ранее скрытая группа могла существовать раньше.':created?(mode==='demo'?'Демо: время создания вымышленное. Фильтры показывают, как будет работать подбор при наличии точных дат.':('Источник точного времени создания пока не подключён. Без подтверждённой даты: '+unknown+'.')):'Учитывается первое обнаружение в этой базе. Сообщество могло быть создано раньше.';
  if(byId)$('creationNotice').textContent='Показан свежий снимок VK. Точная дата создания неизвестна.';
