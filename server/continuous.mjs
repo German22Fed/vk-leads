@@ -1,3 +1,4 @@
+import {possibleBrand} from '../dist/vk-data.js';
 import {FRESHNESS_VERSION} from '../dist/freshness.js';
 import {Collector, publicRecord, verdict} from '../dist/collector-engine.js';
 import {findIdFrontier} from '../dist/id-discovery.js';
@@ -18,7 +19,7 @@ export function selectRechecks(records,now,limit=RECHECK_LIMIT){
   const bucket=r=>r.appearance.from>=now-HOUR?0:r.appearance.from>=now-3*HOUR?1:r.appearance.from>=day?2:3;
   const pending=Object.values(records).filter(r=>candidate(r)&&!r.frontierWithdrawn&&r.appearance.from>=now-DAY&&
     r.group&&isLeadFitGroup(r.group)&&Number.isFinite(r.group.members)&&r.group.members<=500&&verdict(r,now)!=='older'&&
-    !(r.available&&r.group.contentSafety?.version===CONTENT_FILTER_VERSION&&r.group.freshnessCheckedVersion===FRESHNESS_VERSION&&r.group.wallUnavailable!==true&&r.group.verifiedAt>now-40*60000&&r.wallCheckedAt>now-40*60000&&!r.wallError));
+    !(r.available&&r.group.contentSafety?.version===CONTENT_FILTER_VERSION&&r.group.freshnessCheckedVersion===FRESHNESS_VERSION&&r.group.wallUnavailable!==true&&r.group.verifiedAt>now-40*60000&&r.wallCheckedAt>now-(r.group.posts===0&&bucket(r)===0?12:40)*60000&&!r.wallError));
   // Reserve work for each time bucket, then give unused capacity back. A surge
   // in the last hour must not starve the 1–3h or today's queue indefinitely.
   const complete=r=>Number(r.group.avatar===true&&r.group.cover===true);
@@ -117,6 +118,8 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
     }
   }
   const candidates=selectRechecks(engine.state.records,clock());
+  const extras=brandChecks(engine.state.records,clock(),Math.min(24,RECHECK_LIMIT-candidates.length));
+  candidates.push(...extras);
   if(candidates.length){
     for(let offset=0;offset<candidates.length;offset+=99){
     const batch=candidates.slice(offset,offset+99);
@@ -126,10 +129,11 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
     const map=new Map(rows.map(r=>[r.id,r]));
     for(const rec of batch){
       const row=map.get(rec.id);
-      rec.available=isLeadFitGroup(row)&&!row.is_closed;
+      rec.available=isLeadFitGroup(row)||possibleBrand(row);
       if(!rec.available)continue;
       const normalized=normalizeGroup(row);rec.group={...rec.group,...normalized,oldestOwnedPhotoAt:Math.min(rec.group.oldestOwnedPhotoAt??Infinity,normalized.oldestOwnedPhotoAt??Infinity)===Infinity?null:Math.min(rec.group.oldestOwnedPhotoAt??Infinity,normalized.oldestOwnedPhotoAt??Infinity),verifiedAt:clock(),verification:'groups.getById'};
       await engine.inspectWall(rec);
+      if(!rec.wallError)rec.brandCheckedAt=rec.wallCheckedAt;
     }
     }
   }
@@ -144,7 +148,8 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
   engine.state.runs=engine.state.runs.slice(0,10).map(({error,...r})=>r);
   return {state:engine.state,feed:{version:1,status:'ok',updatedAt:now,startedAt:engine.state.bootstrap.at,
     observation:{checked:run.checked,returned:run.returned,deleted:run.deleted,usable:run.usable,omitted:run.omitted,incomplete:run.incomplete,tracked:Object.keys(engine.state.records).length,frontierProbes:Object.keys(engine.state.frontierWatch.probes).length,frontierCandidates:groups.filter(g=>g.observation.appearance.kind==='frontier_candidate').length},
-    verification:{limit:RECHECK_LIMIT,attempted:candidates.length,published:groups.length},
+    verification:{limit:RECHECK_LIMIT,attempted:candidates.length,published:groups.length,brandChecks:extras.length,
+      brandMatches:extras.filter(r=>eligible(r,now)).length},
     coverage:{...diagnostics,scanStart,scanEnd:scanStart+run.checked-1,checkedThisPass:run.checked,aheadCheck:engine.state.aheadCheck,
       gapSeconds:previousRun?Math.round((run.startedAt-previousRun.finishedAt)/1000):null,
       retentionDropped:engine.state.retentionDropped||0,allVkCovered:false},
@@ -152,6 +157,14 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
     note:'Кандидаты по росту ID и переходу из недоступного ответа в существующее сообщество. Время регистрации не подтверждено; восстановленные или ранее скрытые группы полностью исключить нельзя.'}};
 }
 
+export function brandChecks(records,now,limit=24){
+  if(limit<=0)return [];
+  return Object.values(records).filter(r=>r.group&&r.available&&candidate(r)&&!r.frontierWithdrawn&&
+    r.appearance.from>=now-DAY&&r.appearance.to<=now&&r.group.avatar===true&&r.group.cover===false&&
+    Number.isFinite(r.group.members)&&r.group.members<=500&&verdict(r,now)!=='older'&&
+    (!r.brandCheckedAt||r.brandCheckedAt<now-2*HOUR)&&!isLeadFitGroup(r.group)&&possibleBrand(r.group))
+   .sort((a,b)=>Number(!!a.brandCheckedAt)-Number(!!b.brandCheckedAt)||b.appearance.to-a.appearance.to).slice(0,limit);
+}
 export function coverageReport(state,now,groups){
   const rows=Object.values(state.records),counts={withoutInterval:0,olderInterval:0,withdrawn:0,adult:0,irrelevant:0,audience:0,oldPosts:0,unavailable:0,wallError:0,pendingVerification:0,published:0};
   for(const r of rows){

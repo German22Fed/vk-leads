@@ -7,7 +7,14 @@ test('Exact filter excludes unknown fields and more than three posts',()=>{const
 test('New-only excludes read records and hidden leads',()=>assert.deepEqual(filterGroups([{id:1,seen:false,status:'new'},{id:2,seen:true,status:'new'},{id:3,seen:false,status:'hidden'}],{onlyNew:true}).map(x=>x.id),[1]));
 test('Unavailable wall is unknown rather than zero',()=>{const g=normalizeGroup({id:1,name:'Group'},undefined);assert.equal(g.posts,null);assert.equal(g.cover,null);assert.equal(g.canMessage,null);assert.equal(g.wallUnavailable,true);});
 test('Message is encoded without injecting URL parameters',()=>{const g={id:123,name:'Flowers & Co'};const msg=messageFor(g,'Hi {name}');const u=new URL(dialogUrl(g,msg));assert.equal(u.searchParams.get('sel'),'-123');assert.equal(u.searchParams.get('msg'),msg);assert.throws(()=>dialogUrl({id:-1},msg));});
-test('Design need ranks missing assets above completed styling; unknowns earn no points',()=>{assert.equal(score({posts:2,avatar:false,cover:false,members:20,canMessage:true}).value,100);assert.equal(score({posts:2,avatar:true,cover:true,members:20,canMessage:true}).value,40);assert.equal(score({posts:null,members:null,canMessage:null}).value,0);});
+test('Active commercial profiles with a missing cover outrank blank and completed pages',()=>{
+ const g={name:'Мастер маникюра',description:'Для записи пишите в сообщения. Прайс от 900 рублей.',posts:2,avatar:true,members:20,canMessage:true};
+ const target=score({...g,cover:false});
+ assert.ok(target.focus);
+ assert.ok(target.value>score({...g,cover:true}).value);
+ assert.ok(target.value>score({posts:0,members:1,avatar:false,cover:false}).value);
+ assert.equal(score({posts:null,members:null,canMessage:null}).value,0);
+});
 
 test('Handled leads never return to discovery after a server refresh but remain in pipeline',()=>{
  const rows=['new','opened','sent','replied','client','hidden'].map((status,id)=>({id,status,seen:false}));

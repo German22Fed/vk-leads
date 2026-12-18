@@ -20,17 +20,17 @@ export function rememberProgress(progress, rows) {
     if(!Number.isSafeInteger(g.id))continue;
     const saved=progress[g.id];
     if(saved&&(saved.statusUpdatedAt||0)>(g.statusUpdatedAt||0)){
-      Object.assign(g,{seen:!!saved.seen,saved:!!saved.saved,status:saved.status,statusUpdatedAt:saved.statusUpdatedAt});continue;
+      Object.assign(g,{seen:!!saved.seen,saved:!!saved.saved,status:saved.status,statusUpdatedAt:saved.statusUpdatedAt,contactTier:saved.contactTier});continue;
     }
     if(g.seen || g.saved || (g.status && g.status!=='new') || progress[g.id])
-      progress[g.id]={seen:!!g.seen,saved:!!g.saved,status:g.status||'new',statusUpdatedAt:g.statusUpdatedAt||0,firstSeen:g.firstSeen,identity:leadIdentity(g)};
+      progress[g.id]={seen:!!g.seen,saved:!!g.saved,status:g.status||'new',statusUpdatedAt:g.statusUpdatedAt||0,firstSeen:g.firstSeen,identity:leadIdentity(g),contactTier:g.contactTier};
   }
   flagHandledDuplicates(progress,rows);
   return progress;
 }
 function flagHandledDuplicates(progress,rows) {
   const handled=new Set();
-  for(const p of Object.values(progress))if(p?.identity&&['hidden','opened','sent','replied','client'].includes(p.status))handled.add(p.identity);
+  for(const p of Object.values(progress))if(p?.identity&&['hidden','opened','sent','replied','interested','client'].includes(p.status))handled.add(p.identity);
   for(const g of rows)if(g.status==='new')g.handledDuplicate=handled.size>0&&handled.has(leadIdentity(g));
 }
 export function personalArchive(rows) {
@@ -51,7 +51,7 @@ export function mergeHostedSnapshot(existing,incoming,progress,now=Date.now()) {
     const previous=old.get(g.id),local=progress[g.id];
     kept.push({...g,firstSeen:local?.firstSeen??previous?.firstSeen??g.firstSeen??now,
       seen:local?.seen??previous?.seen??false,saved:local?.saved??previous?.saved??false,
-      status:local?.status??previous?.status??'new',statusUpdatedAt:local?.statusUpdatedAt??previous?.statusUpdatedAt??0});
+      status:local?.status??previous?.status??'new',statusUpdatedAt:local?.statusUpdatedAt??previous?.statusUpdatedAt??0,contactTier:local?local.contactTier:previous?.contactTier});
   }
   flagHandledDuplicates(progress,kept);
   return kept;

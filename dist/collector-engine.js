@@ -1,6 +1,7 @@
+import {inspectBusinessPosts} from './lead-priority.js?v=11.54';
 import { normalizeGroup } from './core.js';
 import {ownedPhotoDate,olderEvidence,FRESHNESS_VERSION} from './freshness.js';
-import { groupRows, isIncompleteGroup, isDeletedMarker, isUsableGroup, isClientFitGroup, inspectContent } from './vk-data.js?v=11.53.3';
+import { groupRows, isIncompleteGroup, isDeletedMarker, isUsableGroup, isClientFitGroup, inspectContent } from './vk-data.js?v=11.54';
 
 const DAY = 86400000;
 export const moscowDay = at => new Date(at + 10800000).toISOString().slice(0, 10);
@@ -37,7 +38,7 @@ export function recordBatch(state, ids, rows, at, startedAt = at) {
         : { kind: 'baseline', at };
       rec.events.push({ kind: row.deactivated ? 'deactivated' : 'returned', at });
     }
-    if (row && !row.deactivated) {
+    if (row && !row.deactivated && !row.is_closed) {
       const normalized = normalizeGroup(row);
       rec.group = { ...rec.group, ...normalized, oldestOwnedPhotoAt:Math.min(rec.group?.oldestOwnedPhotoAt??Infinity,normalized.oldestOwnedPhotoAt??Infinity)===Infinity?null:Math.min(rec.group?.oldestOwnedPhotoAt??Infinity,normalized.oldestOwnedPhotoAt??Infinity), verifiedAt: at, verification: 'groups.getById', posts: rec.group?.posts ?? null, wallUnavailable: rec.group?.wallUnavailable ?? true, firstSeen: rec.group?.firstSeen ?? at, source: 'Сборщик ID · VK API', status: 'new' };
       rec.available = true;
@@ -118,6 +119,7 @@ export class Collector {
       rec.group.freshnessCheckedVersion=FRESHNESS_VERSION;
       rec.group.posts = first.count; rec.group.wallUnavailable = false;
       rec.group.contentSafety = inspectContent(rec.group, items);
+      rec.group.businessPosts = inspectBusinessPosts(rec.id,items,this.clock());
       rec.group.latestPost = first.items.filter(p => Number.isFinite(p.date)).reduce((m,p)=>Math.max(m,p.date),0) || null;
       rec.wallCheckedAt = this.clock(); rec.wallError = null;
     } catch (e) { rec.wallError = e.message; }

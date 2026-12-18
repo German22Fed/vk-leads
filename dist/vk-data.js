@@ -1,3 +1,4 @@
+import {offerFlags} from './lead-priority.js?v=11.54';
 export const cleanGroupName = row => typeof row?.name === 'string' ? row.name.trim() : '';
 export const hasGroupName = row => cleanGroupName(row).length > 0;
 
@@ -75,6 +76,9 @@ export const isClientFitName = row => {
 // local businesses, experts and personal brands while keeping technical,
 // gaming and meaningless names out of the sales queue.
 const leadMarkers = [
+  'гастробокс','изделия из меха','шубы из','химическая завивка','выездные фуршеты','банкетный зал','прикорневой объем','наращивание волос','завивка волос','холодное восстановление','визажист','косметич','парфюмер','парфюм','леш мастер','ламинирование бровей','бровист','лэшмейк','мастер депиляции','бьюти коворкинг',
+  'бюро переводов','конные прогулки','верховая езда','передержка животных','выгул собак','зоогостиниц','грумер','прокат костюмов','пошив на заказ','плетение из ротанга','изделия из ротанга','мастер ротанга','выпечк','пироги','пирожки','моти на заказ','фуршет','домашняя кулинария','сыровар','авторские украшения','подарочные корзины','портреты на заказ',
+  'оконные конструкции','окна под ключ','промывка','прочистка канализации','откачка септиков','промышленный альпинизм','механизированная штукатурка','перетяжка мебели','погрузчик','штабелер','развал схождение','автозапчаст','выездная диагностика','выкуп авто','малярные работы','изготовление ключей','сборка мебели','пескоструй','порошковая покраска','мотосервис','проектирование домов','строим дома','заборы под ключ',
   'террасная доска','пиломатериал','столяр','металлоконструкц','изделия из дерева','окна пвх','оконн','дверн','двери','огражден','заборы','турфирм','турагент','авторские туры','организация праздников','праздники под ключ','аниматор','праздничное агентство','фотоуслуг','фото на документы','фотосесс','юридическ','шиномонтаж','спецодежд','автомеханик','мягкая мебель','лэш','лешмейкер','наращивание','студия загара','моментальный загар','прическ','электромонтаж','авто-школа','частный детский сад','частного детского сада','уроки музыки','сувенир','подарочные боксы','трикотаж','одежда на заказ',
   'металлоиздел','металлические изделия','памятник','мемориальн','гранит','ритуальн','секонд хенд','second hand','мыло ручной работы','свечевар','вязан','игрушки из фетра','картины на заказ','портрет на заказ','пасек','мед на продажу','сухой туман','апартамент','посуточно','продюсер','мониторинг транспорта',
   'реснич','ресенниц','лешмейкер','лэшмейкер','lash','nails','ногт','нейл','шугаринг','колорист','кератин','ботокс волос','афрокос','косоплет','трихолог','брадобрей',
@@ -166,7 +170,11 @@ function businessNoise(name, description='') {
 }
 function disqualifyingContext(row) {
  const name=normalizeContent(cleanGroupName(row)),description=normalizeContent(row.description||'');
+ if(/(?:начальная|средняя общеобразовательная) школа|находки (?:для|на|с|из) |распаковки|промокоды|оптовые закупки с wb|распродажа аккаунтов|дешевые подписчики|заработок онлайн/u.test(name))return true;
+ if(/(?:партнерская ссылка|партнерские ссылки|мои находки|каталог находок|подборки с (?:озон|вб|wb)|заработок без вложений|гарантированный доход)/u.test(description))return true;
  if(competitor(name))return true;
+ if(/заказы на арты|простой монтаж видосов|арты и обры|диджитал-студия|анонимная пиратская радиостанция|графический дизайн на заказ/u.test(description))return true;
+ if(/диджитал-студия|сайты и интернет-реклама|рецепты .{0,6}кухня|методы владельцев|начальная школа|^о парфюме$|рецепты на каждый де(?:нь)?$/u.test(name))return true;
  // A district noticeboard can list multiple service words without selling a service.
  if(/барахолк|отдам даром|доска объявлений|куплю продам/u.test(name+' '+description)&&
    /новости (?:города|района)|попутчики|потеряшки|подработка|размещайте объявления|ваши объявления/u.test(description))return true;
@@ -183,7 +191,7 @@ function disqualifyingContext(row) {
  if(/^(?:вязание(?: крючком)?|гранит науки)$/u.test(name)&&!commercialOffer(description))return true;
  if(/совместное вязание|рецепты каждый день|выгодные находки|китайские находки|находки с удовольствием|про покупки/u.test(name))return true;
  if(/партнерские ссылки|интересные находки с wildberries|косметика, уход, личный опыт|будни молодой мамы/u.test(description))return true;
- if(/делаем дизайн на заказ|услуги рекламы|оформление сообществ|разработк[а-я]* логотип/u.test(description)&&! /интерьер|ландшафт|мебел/u.test(name+' '+description))return true;
+ if(/делаем дизайн на заказ|услуги рекламы|оформление сообществ|разработк[а-я]* логотип/u.test(description)&&!offerFlags(description).request&&! /интерьер|ландшафт|мебел/u.test(name+' '+description))return true;
  if(/учебный проект|тестовый проект|школьный|школа\s*№|мбоу|мбдоу|гбоу|помощь\s+(?:диванычу|животным)|сбор средств|фанат|воненизм|плейлист|обзор маникюра/u.test(name))return true;
  if(/(?:проверь|забери|получи|проверке).{0,35}(?:подарок|бонус)|(?:подарок|бонус).{0,35}(?:провер|завтра|ждет|теб|готов)/u.test(name))return true;
  if(!commercialOffer(description)&&(/^(?:я и мои|заметки|разно\s*\(|мы [«" ]*любим)|путешествия|триатлон|брендология|архитектор будущего/u.test(name)||
@@ -234,13 +242,32 @@ export function businessDescriptionMatch(row){
   // explicit commercial offer, not simply VK's broad activity category.
   return commercialOffer(description)&&leadMarkers.some(term=>!['студия','центр','мастер','эксперт','сервис','компани','услуг','школа'].includes(term)&&markerMatches(description,term));
 }
+// A business category alone can only qualify a profile for a bounded wall
+// check. A generic brand needs an actual offer to enter the published feed.
+export function possibleBrand(row){
+ if(!row)return false;
+ const category=normalizeContent(row.category||row.activity).trim();
+ if(!/^(?:products and stores|professional services|beauty and health|cooking and food|real estate|arts and crafts|fashion and style|товары и магазины|красота и здоровье|профессиональные услуги|кулинария и еда|недвижимость|мода и стиль|рукоделие)$/u.test(category))return false;
+ if(!isClientFitGroup(row)||isAdultGroup(row)||row.is_closed||disqualifyingContext(row))return false;
+ const name=normalizeContent(cleanGroupName(row)),desc=normalizeContent(row.description||'');
+ if(excludedLeadName(name)||genericLeadNames.has(name)||businessNoise(name,desc)||name.length>90||
+   !/[аеёиоуыэюяaeiouy]/u.test(name)||/(.)\1{3}/u.test(name)||/^(?:мама|папа|семья|тест|привет|озон|ozon|сестра|брат|группа|сообщество|личный блог)$/u.test(name)||
+   /продам лекарств|ставки на|заработок|пассивный доход|faberlic|avon|марафон желаний|подарок для|подписчики|wb\b|маркетплейс/u.test(name+' '+desc))return false;
+ return true;
+}
+function brandMatch(row){
+ if(!possibleBrand(row))return false;
+ const f=offerFlags(row.description),w=row.businessPosts;
+ return f.request||((f.orders||f.booking)&&(f.contact||f.price||f.launch))||
+   !!(w?.latest&&(w.request||((w.booking||w.orders)&&(w.contact||w.price||w.launch||f.price||f.contact))));
+}
 const leadCache=new WeakMap();
 export const isLeadFitGroup = row => {
   if(!row||typeof row!=='object')return false;
-  const values=[row.id,row.name,row.deactivated,row.description,row.activity,row.category,row.status_text,row.contentSafety?.blocked,row.contentSafety?.version];
+  const values=[row.id,row.name,row.deactivated,row.description,row.activity,row.category,row.status_text,row.contentSafety?.blocked,row.contentSafety?.version,row.businessPosts,row.is_closed];
   const cached=leadCache.get(row);
   if(cached&&values.every((v,i)=>v===cached.values[i]))return cached.result;
-  const result=isUsableGroup(row)&&(isLeadFitName(row)||businessDescriptionMatch(row));
+  const result=isUsableGroup(row)&&!row.is_closed&&(isLeadFitName(row)||businessDescriptionMatch(row)||brandMatch(row));
   leadCache.set(row,{values,result});return result;
 };
 export const isIncompleteGroup = row => !!row && !isDeletedMarker(row) && !hasGroupName(row);

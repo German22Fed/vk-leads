@@ -1,12 +1,13 @@
-import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.53.3';
-import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.53.3';
-import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.53.3';
-import {getBridge} from './vk-start.js?v=11.53.3';
-import {initCollector,collectorRequest} from './collector-ui.js?v=11.53.3';
-import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.53.3';
+import {shortIntro,responseStats} from './lead-priority.js?v=11.54';
+import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.54';
+import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.54';
+import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.54';
+import {getBridge} from './vk-start.js?v=11.54';
+import {initCollector,collectorRequest} from './collector-ui.js?v=11.54';
+import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.54';
 const hostedFeed=location.hostname==='german22fed.github.io';
-import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.53.3';
-import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.53.3';
+import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.54';
+import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.54';
 const CONFIGURED_APP_ID=54829568;
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeImage=s=>{try{return new URL(s).protocol==='https:'?esc(s):'';}catch{return '';}};
@@ -40,11 +41,37 @@ const groups=()=>mode==='demo'?demo:hostedFeed&&view==='discover'?
 const persist=()=>{if(mode==='demo')return;reconcileProgress(progressState,read('radar.leadState',{}));rememberProgress(progressState,live);if(write('radar.leadState',progressState))write('radar.live',personalArchive(live));};
 window.addEventListener('storage',event=>{if(event.key!=='radar.leadState')return;reconcileProgress(progressState,read('radar.leadState',{}));rememberProgress(progressState,live);render();});
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),5000);}
-function filters(){return {view,groupNames:$('groupNames').checked,query:$('filterQuery').value.trim(),onlyNew:$('onlyNew').checked,needsDesign:$('needsDesign').checked,startingOnly:$('startingOnly').checked,exact:$('exact').checked,canMessage:$('canMessage').checked,period:$('period').value,dateBasis:$('dateBasis').value,minHours:$('minHours').value,maxHours:$('maxHours').value,allowDemo:mode==='demo',sort:$('sort').value};}
-const statuses={new:'Не обработано',opened:'Диалог открыт',sent:'Предложение отправлено',replied:'Ответили',client:'Клиент',hidden:'Не подходит'};
+function filters(){return {view,focusOnly:view==='discover'&&$('focusOnly').checked,groupNames:$('groupNames').checked,query:$('filterQuery').value.trim(),onlyNew:$('onlyNew').checked,needsDesign:$('needsDesign').checked,startingOnly:$('startingOnly').checked,exact:$('exact').checked,canMessage:$('canMessage').checked,period:$('period').value,dateBasis:$('dateBasis').value,minHours:$('minHours').value,maxHours:$('maxHours').value,allowDemo:mode==='demo',sort:$('sort').value};}
+const statuses={new:'Не обработано',opened:'Диалог открыт',sent:'Предложение отправлено',replied:'Ответили',interested:'Есть интерес',client:'Клиент',hidden:'Не подходит'};
+function outcomes(rows){
+ const stats=responseStats(rows);
+ return '<b>Результаты по вашим отметкам</b>'+['focus','other'].map(key=>{
+   const s=stats[key],pct=s.sent?' · '+Math.round(s.answers*100/s.sent)+'% ответов':'';
+   return '<div><strong>'+(key==='focus'?'В первую очередь':'Остальные')+'</strong> · написали '+s.sent+' · ответили '+s.answers+' · есть интерес '+s.interest+' · клиенты '+s.clients+pct+'</div>';
+ }).join('')+'<small>Только новые отметки на этом устройстве. Клиенты входят в число заинтересованных и ответивших. Открытие чата не считается отправкой.</small>';
+}
+function priorityPanel(g,s){
+ const label={request:'Возможный запрос на дизайн',focus:'В первую очередь',review:'Проверить вручную',early:'Мало данных',closed:'Сообщения закрыты'}[s.tier];
+ const tags=s.tier==='early'?'Пока мало признаков работающего бизнеса':s.reasons.slice(0,2).map(esc).join(' · ')||'Недостаточно данных';
+ const stage=view==='pipeline'?'<select class="statusselect stage" aria-label="Статус работы с сообществом">'+Object.entries(statuses).map(([v,t])=>'<option value="'+v+'" '+(v===g.status?'selected':'')+'>'+t+'</option>').join('')+'</select>':'';
+ return '<div class="priority '+(s.focus?'isFocus':'isReview')+'">'+label+'<b>'+s.value+' / 100</b></div><div class="evidence">'+tags+'</div><p class="reason">'+esc(s.suggestion)+(s.focus?' · '+esc(s.angle):'')+'</p>'+stage;
+}
 function render(){
  const viewport={x:window.scrollX,y:window.scrollY,focusId:document.activeElement?.id||''};
- const renderTime=Date.now(), all=groups(), f=filters(), baseList=filterGroups(all,f,renderTime), list=freshFilter&&view==='discover'?baseList.filter(g=>freshSessionIds.has(g.id)):baseList;
+ const renderTime=Date.now(), all=groups();
+ const discover=view==='discover',known=all.some(g=>g.canMessage===true);
+ $('focusControl').hidden=!discover;
+ $('canMessage').disabled=!known;
+ if(!known)$('canMessage').checked=false;
+ $('messageFilterText').textContent=known?'Сообщения открыты':all.some(g=>g.canMessage==null)?'VK не подтвердил доступность сообщений':'Нет подтверждённых диалогов';
+ const f=filters(), baseList=filterGroups(all,f,renderTime), list=freshFilter&&view==='discover'?baseList.filter(g=>freshSessionIds.has(g.id)):baseList;
+ const focusCount=discover?(f.focusOnly?list.length:filterGroups(all,{...f,focusOnly:true,noSort:true},renderTime).length):0;
+ $('focusCount').textContent=focusCount;
+ $('leadInsights').hidden=view!=='pipeline';
+ if(view==='pipeline')$('leadInsights').innerHTML=outcomes(live);
+ if(hostedFeed)$('feedStatus').textContent=discover
+  ?(f.focusOnly?'Показаны только приоритетные проекты. Снимите флажок, чтобы вернуть всю подборку.':'Выше проекты с признаками продаж и пробелами в оформлении. Баллы нужны для сортировки и не означают вероятность ответа.')
+  :view==='pipeline'?'Меняйте статус на карточке после ответа. Результаты сохраняются на этом устройстве.':'Ваши сохранённые сообщества.';
  const criteria=JSON.stringify({...f,freshFilter});if(criteria!==pageCriteria){currentPage=1;pageCriteria=criteria;}
  const page=pageSlice(list,currentPage);currentPage=page.page;visibleIds=new Set(page.rows.map(g=>g.id));
  const created=f.dateBasis==='created',appeared=f.dateBasis==='appeared',byId=f.dateBasis==='id';
@@ -62,6 +89,7 @@ function render(){
  if(hostedFeed)document.querySelectorAll('[data-cloud-period],[data-period]').forEach(b=>{
   b.dataset.label??=b.textContent;
   const period=b.dataset.cloudPeriod??b.dataset.period;
+  if(f.period===period&&discover&&appeared&&!freshFilter)periodCounts.set(period,list.length);
   if(!periodCounts.has(period))periodCounts.set(period,filterGroups(all,{...f,view:'discover',dateBasis:'appeared',period,noSort:true},renderTime).length);
   b.textContent=b.dataset.label+' · '+periodCounts.get(period);
   b.title='Количество с вашими фильтрами. Обработанные карточки исключены. Время — наблюдение, не регистрация.';
@@ -71,10 +99,10 @@ function render(){
  $('creationNotice').textContent=snapshotMode&&f.dateBasis==='discovered'?'Свежий снимок VK загружен сейчас. После накопления наблюдений периоды будут показывать сообщества, появившиеся именно в выбранном интервале.':appeared?'Показаны кандидаты по переходу ID в доступное состояние. Это оценка новизны, не подтверждённая дата создания; ранее скрытая группа могла существовать раньше.':created?(mode==='demo'?'Демо: время создания вымышленное. Фильтры показывают, как будет работать подбор при наличии точных дат.':('Источник точного времени создания пока не подключён. Без подтверждённой даты: '+unknown+'.')):'Учитывается первое обнаружение в этой базе. Сообщество могло быть создано раньше.';
  if(byId)$('creationNotice').textContent='Показан свежий снимок VK. Точная дата создания неизвестна.';
  $('emptyTitle').textContent=appeared?'Подходящих новых сообществ пока нет':invalid?'Проверьте диапазон часов':created&&mode==='live'?'Нет подтверждённых дат в этом диапазоне':'В этом диапазоне сообществ не найдено';
- $('emptyText').textContent=hostedFeed&&view==='discover'?'Нет непросмотренных кандидатов под выбранные условия. Обработанные находятся в «В работе». Снимите фильтр оформления или выберите другой период. Обновление загружает последнюю проверку сборщика; новые карточки появляются после серверного сбора.':freshFilter&&view==='discover'?'Нажмите кнопку периода, чтобы обновить подбор. Повторы скрываются.':snapshotMode?'Измените направление поиска или повторите проверку VK.':appeared?'Нажмите «Найти подходящие сообщества» и оставьте Mini App открытым для наблюдения VK.':created&&mode==='live'?'Точная дата создания не подтверждена VK.':'Измените период или направление поиска.';
- $('totalStat').textContent=all.length;$('newStat').textContent=all.filter(g=>!g.seen&&g.status!=='hidden').length;$('newChip').textContent=$('newStat').textContent;$('matchStat').textContent=all.filter(g=>g.posts>=2&&g.posts<=3&&g.avatar===true&&g.cover===true&&g.status!=='hidden').length;$('workStat').textContent=all.filter(g=>!['new','hidden'].includes(g.status)).length;$('savedCount').textContent=all.filter(g=>g.saved).length;$('listCount').textContent=list.length;
+ $('emptyText').textContent=f.focusOnly?'Нет приоритетных проектов с выбранными условиями. Отключите «В первую очередь» или расширьте период.':hostedFeed&&view==='discover'?'Нет непросмотренных кандидатов под выбранные условия. Обработанные находятся в «В работе». Снимите фильтр оформления или выберите другой период. Обновление загружает последнюю проверку сборщика; новые карточки появляются после серверного сбора.':freshFilter&&view==='discover'?'Нажмите кнопку периода, чтобы обновить подбор. Повторы скрываются.':snapshotMode?'Измените направление поиска или повторите проверку VK.':appeared?'Нажмите «Найти подходящие сообщества» и оставьте Mini App открытым для наблюдения VK.':created&&mode==='live'?'Точная дата создания не подтверждена VK.':'Измените период или направление поиска.';
+ $('totalStat').textContent=all.length;$('newStat').textContent=all.filter(g=>!g.seen&&g.status!=='hidden').length;$('newChip').textContent=$('newStat').textContent;$('matchStat').textContent=discover?focusCount:'—';$('workStat').textContent=all.filter(g=>!['new','hidden'].includes(g.status)).length;$('savedCount').textContent=all.filter(g=>g.saved).length;$('listCount').textContent=list.length;
  $('demoBanner').hidden=mode!=='demo';renderConnection();
- const cardsHTML=page.rows.map(g=>{const s=score(g);const pic=safeImage(g.photo),cover=safeImage(g.coverUrl);return `<article class="card" data-id="${g.id}"><div class="cover" style="background:${g.demo?g.bg:'#e8edf5'};color:${g.demo?g.ink:'#7d8ea8'}">${cover?`<img src="${cover}" alt="Обложка сообщества" loading="lazy" referrerpolicy="no-referrer">`:`<div class="coverart"><div>${esc(g.art||'сообщество')}<span>${esc(g.artSub||'ВКонтакте')}</span></div></div>`}${created&&creationTimestamp(g,mode==='demo')!==null?'<span class="newbadge">◷ ДАТА СОЗДАНИЯ'+(g.demo?' · ДЕМО':'')+'</span>':!g.seen?'<span class="newbadge">● НОВОЕ ДЛЯ ВАС</span>':''}<button class="bookmark ${g.saved?'selected':''}" data-action="save" aria-label="${g.saved?'Убрать из сохранённых':'Сохранить'}">${g.saved?'★':'☆'}</button></div><div class="cardbody"><div class="identity"><div class="avatar" ${g.demo?`style="background:${g.bg};color:${g.ink}"`:''}>${pic?`<img src="${pic}" alt="" loading="lazy" referrerpolicy="no-referrer">`:esc(g.monogram||g.name[0])}</div><div><h3 title="${esc(g.name)}">${esc(g.name)}</h3><p>${esc(g.category)} · ${esc(g.city)}</p></div></div><div class="numbers"><span>♧ <b>${g.members??'—'}</b> подписчиков</span><span>▤ <b>${g.posts??'—'}</b> поста / постов</span></div><div class="tags"><span class="tag good">✓ Данные VK проверены · ${date(g.verifiedAt)}</span>${g.observation?.appearance?.kind==='frontier_candidate'?'<span class="tag">Кандидат по росту ID · создание не подтверждено</span>':''}<span class="tag ${g.avatar?'good':''}">${g.avatar===null?'?':g.avatar?'✓':'−'} Аватарка</span><span class="tag ${g.cover?'good':''}">${g.cover===null?'?':g.cover?'✓':'−'} Обложка</span><span class="tag ${g.canMessage?'good':''}">${g.canMessage===null?'?':g.canMessage?'✓':'−'} Сообщения</span></div><div class="priority"><span>✧</span>${s.value>=80?'Высокий приоритет':s.value>=50?'Есть потенциал':'Нужна оценка'}<b>${s.value} / 100</b></div><p class="reason">${esc(g.posts>=2&&g.posts<=3?'Мало публикаций — повод предложить единый стиль':g.wallUnavailable?'Стена недоступна: число постов не определено':'Проверьте, что можно улучшить в оформлении')}</p><div class="cardactions"><button class="messagebtn" data-action="message" ${g.demo||g.canMessage===false?'disabled':''}>↗ &nbsp; ${g.canMessage===false?'Сообщения закрыты':'Написать в VK'}</button><button class="details" data-action="sent" title="Отметить отправку вручную и убрать из свежей ленты">Уже написал</button><button class="details" data-action="details">Подробнее</button></div><div class="cardfoot"><span>${appeared?'Переход ID: '+date(g.observation.appearance.from)+' — '+date(g.observation.appearance.to):(created?'Создано':'Найдено')+' '+date(created?creationTimestamp(g,mode==='demo'):g.firstSeen)} · ${esc(statuses[g.status]||g.status)}</span><button data-action="hide">Не подходит</button></div></div></article>`;}).join('');
+ const cardsHTML=page.rows.map(g=>{const s=score(g,renderTime);const pic=safeImage(g.photo),cover=safeImage(g.coverUrl);return `<article class="card" data-id="${g.id}"><div class="cover" style="background:${g.demo?g.bg:'#e8edf5'};color:${g.demo?g.ink:'#7d8ea8'}">${cover?`<img src="${cover}" alt="Обложка сообщества" loading="lazy" referrerpolicy="no-referrer">`:`<div class="coverart"><div>${esc(g.art||'сообщество')}<span>${esc(g.artSub||'ВКонтакте')}</span></div></div>`}${created&&creationTimestamp(g,mode==='demo')!==null?'<span class="newbadge">◷ ДАТА СОЗДАНИЯ'+(g.demo?' · ДЕМО':'')+'</span>':!g.seen?'<span class="newbadge">● НОВОЕ ДЛЯ ВАС</span>':''}<button class="bookmark ${g.saved?'selected':''}" data-action="save" aria-label="${g.saved?'Убрать из сохранённых':'Сохранить'}">${g.saved?'★':'☆'}</button></div><div class="cardbody"><div class="identity"><div class="avatar" ${g.demo?`style="background:${g.bg};color:${g.ink}"`:''}>${pic?`<img src="${pic}" alt="" loading="lazy" referrerpolicy="no-referrer">`:esc(g.monogram||g.name[0])}</div><div><h3 title="${esc(g.name)}">${esc(g.name)}</h3><p>${esc(g.category)} · ${esc(g.city)}</p></div></div><div class="numbers"><span>♧ <b>${g.members??'—'}</b> подписчиков</span><span>▤ <b>${g.posts??'—'}</b> поста / постов</span></div><div class="tags"><span class="tag good">✓ Данные VK проверены · ${date(g.verifiedAt)}</span>${g.observation?.appearance?.kind==='frontier_candidate'?'<span class="tag">Кандидат по росту ID · создание не подтверждено</span>':''}<span class="tag ${g.avatar?'good':''}">${g.avatar===null?'?':g.avatar?'✓':'−'} Аватарка</span><span class="tag ${g.cover?'good':''}">${g.cover===null?'?':g.cover?'✓':'−'} Обложка</span><span class="tag ${g.canMessage?'good':''}">${g.canMessage==null?'Сообщения не проверены':g.canMessage?'✓ Сообщения открыты':'− Сообщения закрыты'}</span></div>${priorityPanel(g,s)}<div class="cardactions"><button class="messagebtn" data-action="message" ${g.demo||g.canMessage===false?'disabled':''}>↗ &nbsp; ${g.canMessage===false?'Сообщения закрыты':'Написать в VK'}</button>${view==='pipeline'?'':'<button class="details" data-action="sent" title="Отметить отправку вручную и убрать из свежей ленты">Уже написал</button>'}<button class="details" data-action="details">Подробнее</button></div><div class="cardfoot"><span>${appeared?'Переход ID: '+date(g.observation.appearance.from)+' — '+date(g.observation.appearance.to):(created?'Создано':'Найдено')+' '+date(created?creationTimestamp(g,mode==='demo'):g.firstSeen)} · ${esc(statuses[g.status]||g.status)}</span><button data-action="hide">Не подходит</button></div></div></article>`;}).join('');
  if(cardsHTML!==lastCardsHTML){$('cards').innerHTML=cardsHTML;lastCardsHTML=cardsHTML;}
  $('feedPager').hidden=page.total===0;$('pageInfo').textContent=`${(page.page-1)*36+1}–${Math.min(page.page*36,page.total)} из ${page.total} · Страница ${page.page} из ${page.pages}`;
  $('prevPage').disabled=page.page<=1;$('nextPage').disabled=page.page>=page.pages;
@@ -95,22 +123,28 @@ function selectPeriod(period){
  view='discover';freshFilter=false;snapshotMode=false;
  $('period').value=period;
  if($('dateBasis').value!=='created')$('dateBasis').value='appeared';
- $('sort').value='new';
+
  document.querySelectorAll('.nav[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
  $('mainContent').hidden=false;$('templateView').hidden=true;render();
 }
-function reset(){for(const id of ['onlyNew','exact','canMessage'])$(id).checked=false;$('filterQuery').value='';$('groupNames').checked=view==='discover';freshFilter=false;render();}
+function reset(){if(view!=='discover'){$('startingOnly').checked=false;$('needsDesign').checked=false;}for(const id of ['onlyNew','exact','canMessage','focusOnly'])$(id).checked=false;$('filterQuery').value='';$('groupNames').checked=view==='discover';freshFilter=false;render();}
 let inputRenderTimer;
-for(const id of ['filterQuery','period','sort','onlyNew','needsDesign','startingOnly','exact','canMessage','groupNames','dateBasis','minHours','maxHours']){const input=['filterQuery','minHours','maxHours'].includes(id);$(id).addEventListener(input?'input':'change',input?()=>{clearTimeout(inputRenderTimer);inputRenderTimer=setTimeout(render,140);}:render);}
+for(const id of ['filterQuery','period','sort','focusOnly','onlyNew','needsDesign','startingOnly','exact','canMessage','groupNames','dateBasis','minHours','maxHours']){const input=['filterQuery','minHours','maxHours'].includes(id);$(id).addEventListener(input?'input':'change',input?()=>{clearTimeout(inputRenderTimer);inputRenderTimer=setTimeout(render,140);}:render);}
 // Period controls only choose a criterion. The explicit update button performs the request.
 document.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>selectPeriod(b.dataset.period));
 $('dateBasis').addEventListener('change',()=>{freshFilter=false;snapshotMode=false;render();});
-$('exact').addEventListener('change',()=>{if($('exact').checked)$('needsDesign').checked=false;render();});
+$('focusOnly').addEventListener('change',()=>{if($('focusOnly').checked)$('exact').checked=false;render();});
+$('exact').addEventListener('change',()=>{if($('exact').checked){$('needsDesign').checked=false;$('focusOnly').checked=false;}render();});
 $('needsDesign').addEventListener('change',()=>{if($('needsDesign').checked)$('exact').checked=false;render();});
 $('resetFilters').onclick=reset;$('emptyReset').onclick=reset;
-document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{view=el.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===el));$('crumb').textContent=el.textContent.trim().replace(/^[^А-Я]+/,'');$('mainContent').hidden=view==='templates';$('templateView').hidden=view!=='templates';if(view==='templates')$('templateText').value=template;if(view==='pipeline'||view==='saved'){$('period').value='';$('dateBasis').value='discovered';reset();}else if(view==='discover'){$('period').value='today';$('dateBasis').value='appeared';$('sort').value='new';$('groupNames').checked=true;$('onlyNew').checked=true;$('exact').checked=false;$('needsDesign').checked=true;}render();});
+document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{view=el.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===el));$('crumb').textContent=el.textContent.trim().replace(/^[^А-Я]+/,'');$('mainContent').hidden=view==='templates';$('templateView').hidden=view!=='templates';if(view==='templates')$('templateText').value=template;if(view==='pipeline'||view==='saved'){$('period').value='';$('dateBasis').value='discovered';reset();}else if(view==='discover'){$('period').value='today';$('dateBasis').value='appeared';$('sort').value='score';$('groupNames').checked=true;$('onlyNew').checked=true;$('exact').checked=false;$('needsDesign').checked=true;$('startingOnly').checked=true;}render();});
 $('saveTemplate').onclick=()=>{const v=$('templateText').value.trim();if(!v)return toast('Введите текст предложения.');template=v;write('radar.template',v);toast('Шаблон сохранён');};
 $('readAll').onclick=()=>{const ids=visibleIds;groups().forEach(g=>{if(ids.has(g.id)){g.seen=true;g.statusUpdatedAt=Date.now();}});persist();render();toast('Показанные сообщества отмечены просмотренными');};
+$('cards').addEventListener('change',e=>{
+ if(!e.target.matches('select.stage'))return;
+ const row=live.find(g=>g.id===Number(e.target.closest('[data-id]').dataset.id));
+ if(row)setStatus(row,e.target.value);
+});
 $('cards').onclick=e=>{const b=e.target.closest('button[data-action]');if(!b)return;const g=groups().find(x=>x.id===Number(b.closest('[data-id]').dataset.id));if(!g)return;
  if(b.dataset.action==='save'){g.saved=!g.saved;g.statusUpdatedAt=Date.now();persist();render();return;}
  if(b.dataset.action==='sent'){setStatus(g,'sent');toast('Отмечено как отправленное. Карточка находится в «В работе».');return;}
@@ -120,7 +154,7 @@ $('cards').onclick=e=>{const b=e.target.closest('button[data-action]');if(!b)ret
   compose(g);
   return;
  }
- g.seen=true;g.statusUpdatedAt=Date.now();persist();render();details(g);
+ details(g);
 };
 async function verifyGroup(g){
  if(g.demo)return {ok:false,reason:'Демо-сообщество нельзя открыть в VK.'};
@@ -240,15 +274,26 @@ function openConversationNow(g,text){
  void copy.then(result=>messageNotice(opened?(result.status==='copied'?'Чат открыт. Сообщение скопировано — можно отправить его в VK.':'Чат открыт. Если текст не подставился, вставьте сообщение из буфера.'):'Браузер не подтвердил открытие окна. Используйте ссылку сообщества ниже.'));
  return opened;
 }
+
 function setStatus(g,status){
  if(!Object.hasOwn(statuses,status))return;
  const current=live.find(row=>row.id===g.id)||g;
  const patch={status,seen:status!=='new',statusUpdatedAt:Date.now()};
+ if(status==='new')patch.contactTier=null;
+ else if(!current.contactTier&&['sent','replied','interested','client'].includes(status))patch.contactTier=score(current).focus?'focus':'other';
  Object.assign(current,patch);Object.assign(g,patch);persist();render();
 }
 function compose(g){
  const text=messageFor(g,template),insideVk=typeof isVkHost==='function'&&isVkHost(window),plain=dialogUrl(g,''),prepared=dialogUrl(g,text),linkTarget=insideVk?'_top':'_blank';
- modal('Готовое письмо в VK',`<p><b>${esc(g.name)}</b></p><div class="modalrow"><button class="secondary" id="copyDraft">Скопировать письмо</button><a class="secondary" id="openDialog" href="${esc(plain)}" target="${linkTarget}" rel="noopener noreferrer">Открыть чат по ссылке ↗</a></div><p id="copyStatus" role="status" aria-live="polite">Можно скопировать полное письмо со ссылками. Открытие чата не зависит от копирования или подключения API.</p><label for="draft">Готовое сообщение GRM Studio</label><textarea id="draft" rows="18">${esc(text)}</textarea><p id="messageStatus" role="status" aria-live="polite">Ссылка ведёт прямо в диалог VK. Если VK не заполнит строку ввода, вставьте скопированное письмо вручную.</p><div class="modalrow"><a class="primary" id="prepareMessage" href="${esc(prepared)}" target="${linkTarget}" rel="noopener noreferrer">Написать с готовым письмом ↗</a></div><p style="margin-top:14px"><a id="draftLink" class="link" target="${linkTarget}" href="${esc(prepared)}">Открыть в этом окне</a> · <a class="link" target="${linkTarget}" rel="noopener noreferrer" href="https://vk.ru/club${g.id}">Сообщество ↗</a></p><label for="leadStatus">Статус работы (отмечается вручную)</label><select id="leadStatus" class="statusselect">${Object.entries(statuses).map(([k,v])=>`<option value="${k}" ${g.status===k?'selected':''}>${v}</option>`).join('')}</select>`);
+ modal('Готовое письмо в VK',`<p><b>${esc(g.name)}</b></p><div class="modalrow"><button class="secondary" id="copyDraft">Скопировать письмо</button><a class="secondary" id="openDialog" href="${esc(plain)}" target="${linkTarget}" rel="noopener noreferrer">Открыть чат по ссылке ↗</a></div><p id="copyStatus" role="status" aria-live="polite">Можно скопировать полное письмо со ссылками. Открытие чата не зависит от копирования или подключения API.</p><label for="draft">Готовое сообщение GRM Studio</label><div class="modalrow draftModes"><button type="button" class="secondary" id="fullOffer" aria-pressed="true">Полное письмо</button><button type="button" class="secondary" id="introOffer" aria-pressed="false">Короткий вопрос</button></div><textarea id="draft" rows="18">${esc(text)}</textarea><p id="messageStatus" role="status" aria-live="polite">Ссылка ведёт прямо в диалог VK. Если VK не заполнит строку ввода, вставьте скопированное письмо вручную.</p><div class="modalrow"><a class="primary" id="prepareMessage" href="${esc(prepared)}" target="${linkTarget}" rel="noopener noreferrer">Написать с готовым письмом ↗</a></div><p style="margin-top:14px"><a id="draftLink" class="link" target="${linkTarget}" href="${esc(prepared)}">Открыть в этом окне</a> · <a class="link" target="${linkTarget}" rel="noopener noreferrer" href="https://vk.ru/club${g.id}">Сообщество ↗</a></p><label for="leadStatus">Статус работы (отмечается вручную)</label><select id="leadStatus" class="statusselect">${Object.entries(statuses).map(([k,v])=>`<option value="${k}" ${g.status===k?'selected':''}>${v}</option>`).join('')}</select>`);
+ const drafts={fullOffer:text,introOffer:shortIntro(g)};let active='fullOffer';
+ for(const key of Object.keys(drafts))$(key).onclick=()=>{
+  if(key===active)return;
+  drafts[active]=$('draft').value;
+  $(active).setAttribute('aria-pressed','false');active=key;$(key).setAttribute('aria-pressed','true');
+  $('draft').value=drafts[key];$('draft').rows=key==='introOffer'?6:18;$('draft').oninput();
+  $('copyStatus').textContent='Выбранный текст можно скопировать или открыть в диалоге VK.';
+ };
  $('copyDraft').onclick=()=>void copyDraftText();
  $('draft').oninput=()=>{const href=dialogUrl(g,$('draft').value);$('draftLink').href=href;$('prepareMessage').href=href;$('openDialog').href=dialogUrl(g,'');$('copyStatus').textContent='Текст изменён. Скопируйте письмо заново.';};
  if(!insideVk)for(const id of ['openDialog','prepareMessage','draftLink'])$(id).onclick=()=>{void copyDraftText();};

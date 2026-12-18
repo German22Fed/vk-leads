@@ -32,3 +32,23 @@
 
 .feedPager{display:flex;gap:16px;align-items:center;justify-content:center;margin:24px 0;flex-wrap:wrap}.feedPager[hidden]{display:none}.feedPager button:disabled{opacity:.45;cursor:default}
 
+
+/* Opportunity and outreach controls */
+.chips .chip{font-size:12px;min-height:36px;line-height:1.35}
+.chip.focusChip{border-color:#b9c9f1;color:#264791;font-weight:650}
+.chip.focusChip:has(input:checked),.draftModes button[aria-pressed=true]{color:white;background:#3458d4;border-color:#3458d4}
+.chip.focusChip:has(input:checked) input{accent-color:#172e77}
+.chip:has(input:disabled){cursor:default;color:#65728c;background:#f3f5f9}
+#messageFilterText{padding:0;border:0}
+.priority.isFocus,.priority.isFocus b{background:#e2f6ef;color:#116347}
+.priority.isReview,.priority.isReview b{background:#eff3fa;color:#41557b}
+.card .priority{font-weight:650;font-size:12px;line-height:1.4;margin-top:8px}
+.priority b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.evidence,.card .reason{font-size:12px;line-height:1.5;color:#435575;margin-top:8px;overflow-wrap:anywhere}
+.card .reason{color:#2e50af;font-weight:600;min-height:0;margin:6px 0 12px}
+.stage{display:block;width:100%;margin-bottom:10px}
+.leadInsights{background:#f1f5ff;border:1px solid #d6e0fd;border-radius:12px;line-height:1.6;padding:14px 16px;margin:12px 0 18px;font-size:13px;color:#294370}
+.leadInsights small{display:block;margin-top:6px;font-size:12px}
+.draftModes{margin:8px 0}
+.draftModes .secondary{min-height:38px;flex:1}
+@media(max-width:600px){.chips .chip{min-height:40px}.card .evidence,.card .reason{font-size:13px}.draftModes{gap:6px}.draftModes button{padding:8px 6px}}
