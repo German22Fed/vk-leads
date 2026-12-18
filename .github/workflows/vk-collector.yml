@@ -6,6 +6,12 @@ on:
   schedule:
     - cron: '7,27,47 * * * *'
   workflow_dispatch:
+    inputs:
+      recovery:
+        description: Single recovery attempt after a failed monitoring session
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: write
   actions: write
@@ -37,3 +43,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node server/continue-collector.mjs
+
+  # This must also work if checkout itself failed. Do not start a chain of
+  # failing sessions, or restart a run that the operator intentionally stopped.
+  recover:
+    needs: collect
+    if: failure() && !cancelled() && needs.collect.result == 'failure' && !inputs.recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Queue a single recovery on a fresh runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 60
+          gh workflow run vk-collector.yml --repo "$GITHUB_REPOSITORY" --ref main -f recovery=true

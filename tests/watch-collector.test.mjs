@@ -43,9 +43,32 @@ test('Slow passes do not overlap and a short final pass may finish before exit',
 });
 test('Publishing rebases concurrent code changes and retries a rejected push',async()=>{
  const commands=[];let pushes=0;
- await saveCheckpoint({run:async(_,args)=>{commands.push(args.join(' '));if(args[0]==='diff')throw {code:1};if(args[0]==='push'&&++pushes===1)throw Error('race');}});
+ await saveCheckpoint({sleep:async()=>{},run:async(_,args)=>{commands.push(args.join(' '));if(args[0]==='diff')throw {code:1};if(args[0]==='push'&&++pushes===1)throw Error('race');}});
  assert.equal(pushes,2);assert.equal(commands.filter(s=>s==='rebase origin/main').length,2);
  assert.ok(!commands.some(s=>s.includes('--force')));
+});
+test('A GitHub outage can recover without repeating VK verification or re-committing',async()=>{
+ const delays=[],commands=[];let fetches=0;
+ await saveCheckpoint({sleep:async ms=>delays.push(ms),run:async(_,[command])=>{
+  commands.push(command);
+  if(command==='diff')throw {code:1};
+  if(command==='fetch'&&++fetches<4)throw Error('temporary connection failure');
+ }});
+ assert.deepEqual(delays,[15000,45000,90000]);
+ assert.deepEqual(commands,['add','add','diff','commit','fetch','fetch','fetch','fetch','rebase','push']);
+});
+test('Publication stops on conflicts and limits retries during sustained downtime',async()=>{
+ for(const fail of ['fetch','rebase','push']){
+  let attempts=0,delays=0,pushes=0;
+  await assert.rejects(saveCheckpoint({sleep:async()=>delays++,run:async(_,[command])=>{
+   if(command==='diff')throw {code:1};
+   if(command==='push')pushes++;
+   if(command===fail){attempts++;throw Error('failed');}
+  }}));
+  assert.equal(attempts,fail==='rebase'?1:4);
+  assert.equal(pushes,fail==='push'?4:0);
+  assert.equal(delays,fail==='rebase'?0:3);
+ }
 });
 test('Continuation queues one main-branch run and does not leak tokens on failure',async()=>{
  let calls=0;
