@@ -1,6 +1,6 @@
 import {possibleBrand} from '../dist/vk-data.js';
 import {FRESHNESS_VERSION} from '../dist/freshness.js';
-import {Collector, publicRecord, verdict} from '../dist/collector-engine.js';
+import {Collector, publicRecord, verdict, recordBatch} from '../dist/collector-engine.js';
 import {findIdFrontier} from '../dist/id-discovery.js';
 import {groupRows, isUsableGroup, isLeadFitGroup, isAdultGroup, CONTENT_FILTER_VERSION} from '../dist/vk-data.js';
 import {normalizeGroup} from '../dist/core.js';
@@ -19,7 +19,7 @@ export function selectRechecks(records,now,limit=RECHECK_LIMIT){
   const bucket=r=>r.appearance.from>=now-HOUR?0:r.appearance.from>=now-3*HOUR?1:r.appearance.from>=day?2:3;
   const pending=Object.values(records).filter(r=>candidate(r)&&!r.frontierWithdrawn&&r.appearance.from>=now-DAY&&
     r.group&&isLeadFitGroup(r.group)&&Number.isFinite(r.group.members)&&r.group.members<=500&&verdict(r,now)!=='older'&&
-    !(r.available&&r.group.contentSafety?.version===CONTENT_FILTER_VERSION&&r.group.freshnessCheckedVersion===FRESHNESS_VERSION&&r.group.wallUnavailable!==true&&r.group.verifiedAt>now-40*60000&&r.wallCheckedAt>now-(r.group.posts===0&&bucket(r)===0?12:40)*60000&&!r.wallError));
+    !(r.available&&r.group.contentSafety?.version===CONTENT_FILTER_VERSION&&r.group.freshnessCheckedVersion===FRESHNESS_VERSION&&r.group.wallUnavailable!==true&&r.group.verifiedAt>now-40*60000&&r.wallCheckedAt>now-(r.group.posts===0&&bucket(r)<=1?(bucket(r)===0?10:18):40)*60000&&!r.wallError));
   // Reserve work for each time bucket, then give unused capacity back. A surge
   // in the last hour must not starve the 1–3h or today's queue indefinitely.
   const complete=r=>Number(r.group.avatar===true&&r.group.cover===true);
@@ -72,6 +72,54 @@ export const eligible=(r, now)=>r.available===true && candidate(r) && !r.frontie
   r.group.verifiedAt>=now-HOUR && verdict(r,now)!=='older' && r.appearance.from>=now-DAY;
 
 // Work on an isolated copy: a failed network cycle must not replace the checkpoint.
+// Re-sample the busiest part of the window after the full sweep. Only
+// previously probed IDs can be considered here. This does not turn a first
+// sighting into proof, or replace a missing control response with a zero.
+export async function rescanFrontier(state,api,clock=Date.now){
+  const watch=state.frontierWatch;
+  const start=watch.highest+1,first=watch.probes[start],at=clock();
+  const stats={checked:0,transitions:0,interrupted:false};
+  if(!first||!Number.isFinite(first.lastUnavailableAt)||at-first.lastUnavailableAt<30000)return stats;
+  const floor=watch.highest;
+  for(let offset=0;offset<1980;offset+=99){
+    const from=clock(),ids=[];
+    for(let i=0;i<99;i++){
+      const id=start+offset+i,p=watch.probes[id];
+      if(!p||id>2147483647)break;
+      if(!p.disqualified&&!p.everUsable&&Number.isFinite(p.lastUnavailableAt)&&from-p.lastUnavailableAt>=30000)ids.push(id);
+    }
+    if(!ids.length)break;
+    const requested=[1,...ids];
+    let rows;
+    try{
+      rows=groupRows(await api('groups.getById',{group_ids:requested.join(','),fields}),requested,{allowIncomplete:true});
+      if(!rows.some(r=>r.id===1&&isUsableGroup(r)))throw Error('control');
+    }catch{stats.interrupted=true;break;}
+    const batch=rows.filter(g=>g.id!==1),to=clock();
+    watch.cycleFloor=floor;
+    recordBatch(state,ids,batch,to,from);
+    observeFrontierBatch({state,ids,rows:batch,from,to});
+    stats.checked+=ids.length;
+    stats.transitions+=ids.filter(id=>state.records[id]?.firstReturned===to&&candidate(state.records[id])).length;
+  }
+  return stats;
+}
+export function qualificationQueue(records,now,limit=1500){
+  const queues=[[],[],[]],last=r=>r.qualificationCheckedAt||r.group.verifiedAt||0;
+  for(const r of Object.values(records)){
+    if(!candidate(r)||r.frontierWithdrawn||!r.group||r.appearance.from<now-DAY||r.appearance.to>now||
+       isLeadFitGroup(r.group)||isAdultGroup(r.group))continue;
+    const age=now-r.appearance.from,b=age<=HOUR?0:age<=3*HOUR?1:2;
+    if(last(r)<=now-[5,10,20][b]*60000)queues[b].push(r);
+  }
+  const picked=[];
+  queues.forEach((q,b)=>{
+    q.sort((a,b)=>last(a)-last(b));
+    picked.push(...q.splice(0,Math.floor(limit*[.4,.4,.2][b])));
+  });
+  for(const q of queues)picked.push(...q.slice(0,limit-picked.length));
+  return picked;
+}
 export async function collectOnce({previous=null,api,clock=Date.now,discover=findIdFrontier}){
   const startedAt=clock();
   const engine=new Collector({api,clock,onBatch:observeFrontierBatch,storage:{load:async()=>previous?structuredClone(previous):null,save:async()=>{}}});
@@ -106,8 +154,7 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
   await probeAhead(engine.state,api,clock());
   // Revisit provisional names after the scan window has moved on. Keep the
   // original appearance evidence; renaming never resets a group's age.
-  const renames=Object.values(engine.state.records).filter(r=>candidate(r)&&!r.frontierWithdrawn&&r.appearance.to>=clock()-DAY&&r.group&&!isLeadFitGroup(r.group)&&!isAdultGroup(r.group)&&(r.qualificationCheckedAt||r.group.verifiedAt)<clock()-15*60000)
-    .sort((a,b)=>(a.qualificationCheckedAt||a.group.verifiedAt)-(b.qualificationCheckedAt||b.group.verifiedAt)).slice(0,1500);
+  const renames=qualificationQueue(engine.state.records,clock());
   for(let offset=0;offset<renames.length;offset+=99){
     const batch=renames.slice(offset,offset+99),ids=[1,...batch.map(r=>r.id)];
     const rows=groupRows(await api('groups.getById',{group_ids:ids.join(','),fields}),ids,{allowIncomplete:true});
@@ -117,8 +164,9 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
       if(rec.available){const normalized=normalizeGroup(row);rec.group={...rec.group,...normalized,oldestOwnedPhotoAt:Math.min(rec.group.oldestOwnedPhotoAt??Infinity,normalized.oldestOwnedPhotoAt??Infinity)===Infinity?null:Math.min(rec.group.oldestOwnedPhotoAt??Infinity,normalized.oldestOwnedPhotoAt??Infinity),verifiedAt:clock(),verification:'groups.getById'};}
     }
   }
+  const secondLook=await rescanFrontier(engine.state,api,clock);
   const candidates=selectRechecks(engine.state.records,clock());
-  const extras=brandChecks(engine.state.records,clock(),Math.min(24,RECHECK_LIMIT-candidates.length));
+  const extras=brandChecks(engine.state.records,clock(),Math.min(72,RECHECK_LIMIT-candidates.length));
   candidates.push(...extras);
   if(candidates.length){
     for(let offset=0;offset<candidates.length;offset+=99){
@@ -150,20 +198,21 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
     observation:{checked:run.checked,returned:run.returned,deleted:run.deleted,usable:run.usable,omitted:run.omitted,incomplete:run.incomplete,tracked:Object.keys(engine.state.records).length,frontierProbes:Object.keys(engine.state.frontierWatch.probes).length,frontierCandidates:groups.filter(g=>g.observation.appearance.kind==='frontier_candidate').length},
     verification:{limit:RECHECK_LIMIT,attempted:candidates.length,published:groups.length,brandChecks:extras.length,
       brandMatches:extras.filter(r=>eligible(r,now)).length},
-    coverage:{...diagnostics,scanStart,scanEnd:scanStart+run.checked-1,checkedThisPass:run.checked,aheadCheck:engine.state.aheadCheck,
+    coverage:{...diagnostics,secondLook,requalified:renames.length,scanStart,scanEnd:scanStart+run.checked-1,checkedThisPass:run.checked,aheadCheck:engine.state.aheadCheck,
       gapSeconds:previousRun?Math.round((run.startedAt-previousRun.finishedAt)/1000):null,
       retentionDropped:engine.state.retentionDropped||0,allVkCovered:false},
     cycles:engine.state.cycles,checkedIds:Object.keys(engine.state.records).length,groups,
     note:'Кандидаты по росту ID и переходу из недоступного ответа в существующее сообщество. Время регистрации не подтверждено; восстановленные или ранее скрытые группы полностью исключить нельзя.'}};
 }
 
-export function brandChecks(records,now,limit=24){
+export function brandChecks(records,now,limit=72){
   if(limit<=0)return [];
   return Object.values(records).filter(r=>r.group&&r.available&&candidate(r)&&!r.frontierWithdrawn&&
-    r.appearance.from>=now-DAY&&r.appearance.to<=now&&r.group.avatar===true&&r.group.cover===false&&
+    r.appearance.from>=now-DAY&&r.appearance.to<=now&&(r.group.avatar===true||r.group.description?.trim().length>=35)&&r.group.cover!==true&&
     Number.isFinite(r.group.members)&&r.group.members<=500&&verdict(r,now)!=='older'&&
-    (!r.brandCheckedAt||r.brandCheckedAt<now-2*HOUR)&&!isLeadFitGroup(r.group)&&possibleBrand(r.group))
-   .sort((a,b)=>Number(!!a.brandCheckedAt)-Number(!!b.brandCheckedAt)||b.appearance.to-a.appearance.to).slice(0,limit);
+    (!r.brandCheckedAt||r.brandCheckedAt<now-(r.appearance.from>=now-HOUR?15*60000:r.appearance.from>=now-3*HOUR?30*60000:2*HOUR))&&!isLeadFitGroup(r.group)&&possibleBrand(r.group))
+   .sort((a,b)=>Number(b.appearance.from>=now-3*HOUR)-Number(a.appearance.from>=now-3*HOUR)||
+     (a.brandCheckedAt||0)-(b.brandCheckedAt||0)||b.appearance.to-a.appearance.to).slice(0,limit);
 }
 export function coverageReport(state,now,groups){
   const rows=Object.values(state.records),counts={withoutInterval:0,olderInterval:0,withdrawn:0,adult:0,irrelevant:0,audience:0,oldPosts:0,unavailable:0,wallError:0,pendingVerification:0,published:0};
