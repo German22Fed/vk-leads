@@ -52,3 +52,13 @@
 .draftModes{margin:8px 0}
 .draftModes .secondary{min-height:38px;flex:1}
 @media(max-width:600px){.chips .chip{min-height:40px}.card .evidence,.card .reason{font-size:13px}.draftModes{gap:6px}.draftModes button{padding:8px 6px}}
+
+.hourExtras:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px;padding:12px 14px;border:1px solid #dfe4fa;border-radius:14px;background:#f5f7ff;color:#374565;font-size:13px;line-height:1.45}
+.hourExtras strong{color:#233050}
+.hourExtras button{background:white;border:1px solid #ccd3f7;border-radius:10px;color:#4035b2;font:inherit;font-weight:650;min-height:40px;padding:7px 11px;text-align:left;cursor:pointer}
+.hourExtras button:is(:hover,:focus-visible){background:#e8eaff;border-color:#5147cb}
+@media(max-width:550px){.hourExtras strong,.hourExtras span{flex-basis:100%}.hourExtras button{min-height:44px}}
+
+.cardactions .quickLetter{flex:1 1 100%;min-height:44px;background:#f0f3ff;color:#3730a3;border:1px solid #c5cbfa;border-radius:11px;font-size:13px;font-weight:700;cursor:pointer;line-height:1.35;padding:9px}
+.cardactions .quickLetter[data-mode="direct"]{background:#176046;border-color:#11533d;color:white}
+.cardactions .quickLetter:disabled{opacity:.6;cursor:progress}

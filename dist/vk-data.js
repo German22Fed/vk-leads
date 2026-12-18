@@ -1,4 +1,4 @@
-import {offerFlags} from './lead-priority.js?v=11.54.2';
+import {offerFlags} from './lead-priority.js?v=11.55';
 export const cleanGroupName = row => typeof row?.name === 'string' ? row.name.trim() : '';
 export const hasGroupName = row => cleanGroupName(row).length > 0;
 

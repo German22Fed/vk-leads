@@ -1,7 +1,7 @@
-import {priority,sortProspects} from './lead-priority.js?v=11.54.2';
+import {priority,sortProspects} from './lead-priority.js?v=11.55';
 import {uniqueLeads} from './lead-identity.js';
-import {ownedPhotoDate,olderEvidence,startingBusiness,intervalInside} from './freshness.js?v=11.54.2';
-import {isAdultGroup, inspectContent} from './vk-data.js?v=11.54.2';
+import {ownedPhotoDate,olderEvidence,startingBusiness,intervalInside} from './freshness.js?v=11.55';
+import {isAdultGroup, inspectContent} from './vk-data.js?v=11.55';
 export const DEFAULT_TEMPLATE="Здравствуйте!\n\nМеня зовут Герман, я профессиональный дизайнер и руководитель команды GRM Studio.\n\nПредлагаю профессиональное оформление вашего сообщества ВКонтакте, которое поможет выделиться среди конкурентов, повысить доверие клиентов и сделать ваш бизнес более привлекательным.\n\nЧто входит в оформление:\n• Разработка стильной обложки и аватара\n• Создание единого фирменного стиля\n• Дизайн кнопок меню и виджетов\n• Оформление карточек товаров и услуг\n• Разработка визуальных элементов сообщества\n\nСтоимость оформления — всего 1 500 ₽!\n\nСделаю ваше сообщество стильным, современным и привлекательным для потенциальных клиентов.\n\nПримеры моих работ:\nhttps://vk.ru/club240234680\nhttps://vk.ru/club239999236\nhttps://vk.ru/remonthomee\nhttps://vk.ru/club239566795\n\nХотели бы обновить оформление вашего сообщества? Буду рад сотрудничеству!\n\nОПЛАТА ТОЛЬКО ПОСЛЕ ПОЛНОГО ВЫПОЛНЕНИЯ РАБОТЫ!";
 // Migrate the stored offer without erasing the user's wording or links.
 export function migrateOfferPrice(text) {
@@ -65,6 +65,27 @@ export function filterGroups(groups,f,now=Date.now()){
   else if(f.sort==='score')sortProspects(result,now);
  }
  return uniqueLeads(result,{groupNames:f.view==='discover'&&f.groupNames,byIdOnly:f.view==='saved'||f.view==='pipeline'});
+}
+// Estimate each change independently, after the same time and duplicate checks as the cards.
+export function hourlyOptions(groups,f,now=Date.now()){
+ if(f.view!=='discover'||f.dateBasis!=='appeared'||!['1h','1-3h','3h'].includes(f.period))return null;
+ const w=timeWindow('3h',now),edge=now-HOUR;
+ const recent=groups.filter(g=>intervalInside(g.observation?.appearance,w));
+ const list=filterGroups(recent,{...f,noSort:true},now);
+ const choices=[];
+ for(const [key,label] of [
+   ['needsDesign','с аватаром и обложкой'],['startingOnly','свыше 10 постов или 150 подписчиков'],
+   ['focusOnly','без приоритета'],['exact','без условия «2–3 поста и оформление»']
+ ]){
+   if(!f[key]||(key==='needsDesign'&&f.exact))continue;
+   const extra=filterGroups(recent,{...f,[key]:false,noSort:true},now).length-list.length;
+   if(extra>0)choices.push({key,label,extra});
+ }
+ const across=filterGroups(recent,{...f,period:'3h',noSort:false},now).filter(g=>{
+  const a=g.observation.appearance;
+  return a.from<edge&&a.to>edge;
+ }).length;
+ return {choices,across};
 }
 export function searchPlan(text,limit){
  const queries=[...new Set(text.split(/[\n;,]+/).map(s=>s.trim()).filter(Boolean))];

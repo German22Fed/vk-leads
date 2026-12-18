@@ -1,5 +1,5 @@
-import {initBrowserCollector} from './browser-collector.js?v=11.54.2';
-import {findIdFrontier,collectRecentIds} from './id-discovery.js?v=11.54.2';
+import {initBrowserCollector} from './browser-collector.js?v=11.55';
+import {findIdFrontier,collectRecentIds} from './id-discovery.js?v=11.55';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const when = n => n ? new Date(n).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})+' МСК' : '—';
