@@ -1,13 +1,13 @@
-import {shortIntro,responseStats} from './lead-priority.js?v=11.54';
-import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.54';
-import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.54';
-import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.54';
-import {getBridge} from './vk-start.js?v=11.54';
-import {initCollector,collectorRequest} from './collector-ui.js?v=11.54';
-import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.54';
+import {shortIntro,responseStats} from './lead-priority.js?v=11.54.1';
+import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.54.1';
+import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.54.1';
+import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.54.1';
+import {getBridge} from './vk-start.js?v=11.54.1';
+import {initCollector,collectorRequest} from './collector-ui.js?v=11.54.1';
+import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.54.1';
 const hostedFeed=location.hostname==='german22fed.github.io';
-import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.54';
-import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.54';
+import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.54.1';
+import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.54.1';
 const CONFIGURED_APP_ID=54829568;
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeImage=s=>{try{return new URL(s).protocol==='https:'?esc(s):'';}catch{return '';}};
@@ -120,6 +120,7 @@ for(const [id,step] of [['prevPage',-1],['nextPage',1]])$(id).onclick=()=>{curre
 $('closeModal').onclick=()=>$('modal').close();
 document.querySelectorAll('#legalNav,#legalBtn').forEach(el=>el.onclick=legalModal);
 function selectPeriod(period){
+ if(view!=='discover')restoreSelection();
  view='discover';freshFilter=false;snapshotMode=false;
  $('period').value=period;
  if($('dateBasis').value!=='created')$('dateBasis').value='appeared';
@@ -137,7 +138,28 @@ $('focusOnly').addEventListener('change',()=>{if($('focusOnly').checked)$('exact
 $('exact').addEventListener('change',()=>{if($('exact').checked){$('needsDesign').checked=false;$('focusOnly').checked=false;}render();});
 $('needsDesign').addEventListener('change',()=>{if($('needsDesign').checked)$('exact').checked=false;render();});
 $('resetFilters').onclick=reset;$('emptyReset').onclick=reset;
-document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{view=el.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===el));$('crumb').textContent=el.textContent.trim().replace(/^[^А-Я]+/,'');$('mainContent').hidden=view==='templates';$('templateView').hidden=view!=='templates';if(view==='templates')$('templateText').value=template;if(view==='pipeline'||view==='saved'){$('period').value='';$('dateBasis').value='discovered';reset();}else if(view==='discover'){$('period').value='today';$('dateBasis').value='appeared';$('sort').value='score';$('groupNames').checked=true;$('onlyNew').checked=true;$('exact').checked=false;$('needsDesign').checked=true;$('startingOnly').checked=true;}render();});
+const selectionFields=['period','dateBasis','sort','filterQuery','minHours','maxHours','onlyNew','focusOnly','groupNames','needsDesign','startingOnly','exact','canMessage'];
+let lastSelection;
+function rememberSelection(){
+ lastSelection=selectionFields.map(id=>{const el=$(id),key=el.type==='checkbox'?'checked':'value';return [id,key,el[key]];});
+}
+function restoreSelection(){
+ if(!lastSelection)return;
+ for(const [id,key,value] of lastSelection)$(id)[key]=value;
+}
+document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{
+ if(view==='discover')rememberSelection();
+ view=el.dataset.view;
+ document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===el));
+ $('crumb').textContent=el.textContent.trim().replace(/^[^А-Я]+/,'');
+ $('mainContent').hidden=view==='templates';$('templateView').hidden=view!=='templates';
+ if(view==='templates')$('templateText').value=template;
+ if(view==='pipeline'||view==='saved'){
+  $('period').value='';$('dateBasis').value='discovered';reset();return;
+ }
+ if(view==='discover')restoreSelection();
+ render();
+});
 $('saveTemplate').onclick=()=>{const v=$('templateText').value.trim();if(!v)return toast('Введите текст предложения.');template=v;write('radar.template',v);toast('Шаблон сохранён');};
 $('readAll').onclick=()=>{const ids=visibleIds;groups().forEach(g=>{if(ids.has(g.id)){g.seen=true;g.statusUpdatedAt=Date.now();}});persist();render();toast('Показанные сообщества отмечены просмотренными');};
 $('cards').addEventListener('change',e=>{

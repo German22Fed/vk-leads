@@ -6,7 +6,7 @@ export function offerFlags(text){
  const t=normalized(text);
  return {
   request:askDesign.test(t)&&!/(?:не (?:нуж|ищ|треб)|уже (?:наш|сдел)|закрыт[ао]? вопрос|вопрос закрыт|поиск окончен|больше не актуально|вам нуж|если (?:вы|вам)|как оформить|помогу оформить)/u.test(t),
-  booking:/(?:запишитесь|записаться|записывайтес|вед[еу]м? запись|открыта запись|для записи|запись (?:в |по |на |через)|свободн[а-я]* (?:мест|окош|время)|заброниров|бронирован)/u.test(t),
+  booking:/(?:запишитесь|записаться|записывайтес|вед[еу]м? запись|открыта запись|для записи|запись (?:в (?:лс|сообщения|личн|директ)|по |на (?!стен|страниц|канал)|через)|свободн[а-я]* (?:мест|окош)|свободное время для записи|заброниров|бронирован)/u.test(t),
   orders:/(?:на заказ|под заказ|принима[ею][а-я]* (?:пред)?заказ|заказать|для заказа|по вопросам заказа|в наличии|предзаказ|оформить заказ|с доставкой|доставка по|изготовление (?:по|на)|в продаже)/u.test(t),
   services:/(?:мои услуги|наши услуги|предлагаю услуги|оказыва[ею][а-я]* услуги|выезд (?:по|на дом|мастера)|работаем (?:ежедневно|без выходных|круглосуточно)|принимаю (?:на дому|по адресу)|производство изделий|каталог (?:товаров|и сотрудничество)|связаться.{0,8}\+?\d|для связи.{0,8}\+?\d|график работы|по предварительной записи)/u.test(t)||
    (String(text).split(/[\n•]+/u).filter(line=>/^(?:[-–—✓✔]\s*)?(?:замена|установка|ремонт|переустановка|прошивка|маникюр|педикюр|покрытие|ламинирование|наращивание|банкет|фуршет|гастробокс|выездн|укладка|стрижка|окрашивание|макияж|монтаж|доставка|чистка|массаж)/iu.test(line.trim())).length>=2),
@@ -24,7 +24,7 @@ export function inspectBusinessPosts(id,items,now){
   for(const key of Object.keys(flags))flags[key] ||= found[key];
   latest=Math.max(latest,p.date*1000);
  }
- return {...flags,latest:latest||null};
+ return {...flags,version:2,latest:latest||null};
 }
 const cache=new WeakMap();
 function profile(g){
@@ -37,7 +37,7 @@ function profile(g){
 export function priority(g,now=Date.now()){
  const title=profile(g),wall=g.businessPosts;
  const own=wall?.latest>0&&wall.latest<=now&&now-wall.latest<=24*HOUR;
- const has=k=>title[k]===true||(own&&wall[k]===true);
+ const has=k=>title[k]===true||(own&&wall[k]===true&&(k!=='booking'||wall.version===2));
  const a=g.observation?.appearance;
  const age=now-a?.from,windowSize=a?.to-a?.from;
  const recent=age>=0&&age<=HOUR?24:age>HOUR&&age<=3*HOUR?19:age>3*HOUR&&age<=6*HOUR?11:0;

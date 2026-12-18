@@ -17,7 +17,7 @@ test('A modal opened before auto-refresh updates the current live card and persi
 test('Period buttons leave snapshot mode, preserve criteria, and never scroll',()=>{
  const elements=Object.fromEntries(['period','dateBasis','sort','filterQuery','onlyNew','mainContent','templateView'].map(id=>[id,{value:'',checked:true,hidden:false}]));
  elements.dateBasis.value='id';elements.filterQuery.value='мебель';let renders=0;
- const ctx=vm.createContext({$:id=>elements[id],document:{querySelectorAll:()=>[]},render:()=>renders++});
+ const ctx=vm.createContext({$:id=>elements[id],restoreSelection:()=>{},document:{querySelectorAll:()=>[]},render:()=>renders++});
  vm.runInContext("let view='saved',freshFilter=true,snapshotMode=true;"+source.slice(source.indexOf('function selectPeriod('),source.indexOf('function reset(')),ctx);
  for(const period of ['1h','1-3h','today','1h']){
   vm.runInContext(`selectPeriod('${period}')`,ctx);

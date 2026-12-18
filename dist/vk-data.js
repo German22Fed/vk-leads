@@ -1,4 +1,4 @@
-import {offerFlags} from './lead-priority.js?v=11.54';
+import {offerFlags} from './lead-priority.js?v=11.54.1';
 export const cleanGroupName = row => typeof row?.name === 'string' ? row.name.trim() : '';
 export const hasGroupName = row => cleanGroupName(row).length > 0;
 
@@ -259,7 +259,7 @@ function brandMatch(row){
  if(!possibleBrand(row))return false;
  const f=offerFlags(row.description),w=row.businessPosts;
  return f.request||((f.orders||f.booking)&&(f.contact||f.price||f.launch))||
-   !!(w?.latest&&(w.request||((w.booking||w.orders)&&(w.contact||w.price||w.launch||f.price||f.contact))));
+   !!(w?.latest&&(w.request||((w.booking&&w.version===2||w.orders)&&(w.contact||w.price||w.launch||f.price||f.contact))));
 }
 const leadCache=new WeakMap();
 export const isLeadFitGroup = row => {

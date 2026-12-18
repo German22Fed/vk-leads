@@ -34,6 +34,8 @@ test('Recent availability wins ties. Older evidence, handled leads and cross-bou
  assert.equal(priority(broad,now).focus,false);
 });
 test('Explicit requests, service lists and new product niches are distinguished from generic titles',()=>{
+ for(const text of ['Вы заберёте себе свободное время','Запись на стене','Запись в группе'])assert.equal(offerFlags(text).booking,false);
+ assert.equal(offerFlags('Запись в личные сообщения').booking,true);
  assert.equal(offerFlags('Ищем дизайнера для оформления сообщества').request,true);
  assert.equal(offerFlags('Уже нашли. Не нужен дизайнер для оформления сообщества').request,false);
  assert.equal(offerFlags('Вам нужен дизайнер для оформления сообщества?').request,false);
