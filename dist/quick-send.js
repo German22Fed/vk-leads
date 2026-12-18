@@ -1,6 +1,6 @@
-import {deadline} from './vk-connection.js?v=11.55';
-import {showPreparedMessage} from './message-flow.js?v=11.55';
-import {isUsableGroup,isAdultGroup} from './vk-data.js?v=11.55';
+import {deadline} from './vk-connection.js?v=11.55.1';
+import {showPreparedMessage} from './message-flow.js?v=11.55.1';
+import {isUsableGroup,isAdultGroup} from './vk-data.js?v=11.55.1';
 
 async function canSend(auth){
  if(!auth?.connected||!auth.token)return false;

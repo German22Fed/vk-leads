@@ -58,3 +58,14 @@ test('Business intent in profiles and niche names survives without matching unre
  ])assert.ok(isLeadFitGroup({id:42,name,description}),name);
  for(const [name,description] of [['Саша','Ищу мастера. Нужен ремонт ходовой и замена масла.'],['Продать товар 123456','Изделия ручной работы. Сумки'],['Анна','Мой блог. Игрушки ручной работы своими руками для себя'],['Мама','Автошкола в Омске'],['Путь','Мысли про ремонт ходовой'],['Милана','Как сдать ЕГЭ без репетитора']])assert.equal(isLeadFitGroup({id:42,name,description}),false,name);
 });
+test('Real businesses behind short names qualify while fan pages, bets and requests do not',()=>{
+ const fit=(name,description)=>isLeadFitGroup({id:53,name,description});
+ assert.ok(fit('Лида, подшей!','Меня зовут Лида. У меня маленькое ателье между аптекой и булочной.'));
+ assert.ok(fit('Медный Капер','Специалист по кофейному оборудованию. Диагностика кофемашин и обслуживание.'));
+ assert.ok(fit('Alkii','Alkii - собственное производство женской одежды.'));
+ assert.ok(fit('Янтарь','Профессиональная ароматизация коммерческих пространств.'));
+ assert.equal(fit('Даша','Ищу собственное производство женской одежды для сотрудничества'),false);
+ assert.equal(fit('TLTBets','Сообщество не принимает ставки и не рекламирует азартные игры'),false);
+ assert.equal(fit('Никита и создатель пиццерии Фредди','Я создатель пиццерия Фредди'),false);
+ assert.equal(fit('хоррор арты обучение (покет пеинт)',''),false);
+});

@@ -1,4 +1,4 @@
-import {offerFlags} from './lead-priority.js?v=11.55';
+import {offerFlags} from './lead-priority.js?v=11.55.1';
 export const cleanGroupName = row => typeof row?.name === 'string' ? row.name.trim() : '';
 export const hasGroupName = row => cleanGroupName(row).length > 0;
 
@@ -189,6 +189,9 @@ function disqualifyingContext(row) {
  if(/^(?:продать|купить)\s+.+\d{3}|(?:школьный выпускной|советы автомобилистам|ищу (?:работу|мастера)|подборки товаров)/u.test(name))return true;
  if(/(?:начальная|средняя общеобразовательная) школа|находки (?:для|на|с|из) |распаковки|промокоды|оптовые закупки с wb|распродажа аккаунтов|дешевые подписчики|заработок онлайн/u.test(name))return true;
  if(/(?:партнерская ссылка|партнерские ссылки|мои находки|каталог находок|подборки с (?:озон|вб|wb)|заработок без вложений|гарантированный доход)/u.test(description))return true;
+ if(/(?:пиццери[а-я]* фредди|фнаф|хоррор арты)/u.test(name))return true;
+ if(/(?:^|[^a-z])(?:[a-z]*bets|betting)(?:$|[^a-z])/u.test(name)&&
+    /(?:ставк[аиу]|азартны[ех] игр|букмекер|прогнозы на спорт)/u.test(description))return true;
  if(competitor(name))return true;
  if(/заказы на арты|простой монтаж видосов|арты и обры|диджитал-студия|анонимная пиратская радиостанция|графический дизайн на заказ/u.test(description))return true;
  if(/диджитал-студия|сайты и интернет-реклама|рецепты .{0,6}кухня|методы владельцев|начальная школа|^о парфюме$|рецепты на каждый де(?:нь)?$/u.test(name))return true;
@@ -267,6 +270,18 @@ export function businessDescriptionMatch(row){
     const craft=/(?:ручной работы|ручная работа|изготавливаю|создаю|произвожу|сошью|свяжу)/u.test(description)&&/(?:игрушк|сумк|свечи|украшени|мебел|аксессуар|издели[яй]|пряник|мыло|подушк)/u.test(description);
     const jobs=description.match(/(?:ремонт (?:ходовой|мотор|подвеск|двигател|тормозн|автомобил|телефон|ноутбук|квартир|стиральн)|замена (?:масл|жидкост|технических|колодок)|укладка плитки|монтаж (?:электр|ок[он]|двер|отоплен))/gu);
     if(identifies||craft||new Set(jobs).size>=2)return true;
+    // Look for what the proprietor actually offers, not requests for suppliers.
+    const direct=description.slice(0,600);
+    if(!/(?:ищу|ищем|требуется|нужен|нужна|нужно найти|посоветуйте|мечтаю|планирую открыть|закрыл[аи]? |хочу открыть|как открыть|ваканси|предлагаю работу|есть ли у вас)/u.test(direct)){
+      const makes=/(?:собственное производство|свое производство|производим|мы шьем|отшиваем|собственный пошив)\s+(?:(?:женской|мужской|детской|корпусной|мягкой|верхней|спортивной|домашней|школьной|авторской|трикотажной|рабочей)\s+)?(?:одежд|мебел|кух[он]|диван|текстил|спецодежд|сум[ок]|обув|двер|окон|матрас|свеч|бель[яе]|светильник|украшени|плать|купальник)/u;
+      const owner=/(?:у меня|у нас|владелец|владелица|основатель|основательница|руковожу|мое|наше)\s+(?:(?:свое|собственное|своя|собственная|свой|собственный|маленькое|небольшое|семейное|швейное|небольшая)\s+)?(?:ателье|швейн[а-я]+ мастерск|салон[а]? красоты|мастерск[а-я]+ по ремонту|парикмахерск[а-я]+|цветочн[а-я]+ магазин|студия (?:ногтевого сервиса|маникюра|красоты|танца)|кондитерск[а-я]+|мебельн[а-я]+ мастерск)/u;
+      const technician=/(?:специалист|мастер|сервисный инженер|техник) по (?:обслуживанию|ремонту|кофейному оборудованию|установке)/u.test(direct)&&
+        /(?:кофемашин|оборудовани|бытовой техник|кондиционер|холодильник|стиральных машин|телефон|ноутбук|компьютер)/u.test(direct)&&
+        /(?:выезжаю|диагностик|обслуживание|гаранти[яю]|ремонтирую|согласовываю ремонт|выполняю|опыт работы)/u.test(direct);
+      const scent=/ароматизация (?:бизнеса|коммерческих пространств|помещений)/u.test(name+' '+direct)&&
+        /(?:профессиональная ароматизация|создаем индивидуальн|аромамаркетинг|подбираем аромат)/u.test(direct);
+      if(makes.test(direct)||owner.test(direct)||technician||scent)return true;
+    }
     return (commercialOffer(description)||/продажа квартир|даю уроки|веду прием|индивидуальные занятия|изготавливаем|выезд на дом/u.test(description))&&leadMarkers.some(term=>!['студия','центр','мастер','эксперт','сервис','компани','услуг','школа'].includes(term)&&markerMatches(description,term));
 }
 // A business category alone can only qualify a profile for a bounded wall
@@ -274,7 +289,7 @@ export function businessDescriptionMatch(row){
 export function possibleBrand(row){
  if(!row)return false;
  const category=normalizeContent(row.category||row.activity).trim();
- if(!/^(?:transportation|home and garden|business|товары для дома|транспорт|products and stores|professional services|beauty and health|cooking and food|real estate|arts and crafts|fashion and style|товары и магазины|красота и здоровье|профессиональные услуги|кулинария и еда|недвижимость|мода и стиль|рукоделие)$/u.test(category))return false;
+ if(!/^(?:other services|другие услуги|transportation|home and garden|business|товары для дома|транспорт|products and stores|professional services|beauty and health|cooking and food|real estate|arts and crafts|fashion and style|товары и магазины|красота и здоровье|профессиональные услуги|кулинария и еда|недвижимость|мода и стиль|рукоделие)$/u.test(category))return false;
  if(!isClientFitGroup(row)||isAdultGroup(row)||row.is_closed||disqualifyingContext(row))return false;
  const name=normalizeContent(cleanGroupName(row)),desc=normalizeContent(row.description||'');
  if(excludedLeadName(name)||genericLeadNames.has(name)||businessNoise(name,desc)||name.length>90||
