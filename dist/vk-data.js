@@ -1,4 +1,4 @@
-import {offerFlags} from './lead-priority.js?v=11.54.1';
+import {offerFlags} from './lead-priority.js?v=11.54.2';
 export const cleanGroupName = row => typeof row?.name === 'string' ? row.name.trim() : '';
 export const hasGroupName = row => cleanGroupName(row).length > 0;
 
@@ -76,6 +76,8 @@ export const isClientFitName = row => {
 // local businesses, experts and personal brands while keeping technical,
 // gaming and meaningless names out of the sales queue.
 const leadMarkers = [
+  'стрижк','окрашивание волос','окрашивания волос','окрашивание бровей','окрашивание ресниц','сладости от','бенто торты','чизкейки на заказ','изделия из эпоксидной смолы','изделия из смолы','авторские вещи для дома','мастерская декора',
+  'мойка самообслуживания','мойка автомобилей','покраска авто','покраска кузова','автокраск','авто краски','авто с гарантией','выкуп битых авто','продажа авто','авто под заказ','автоподбор','ремонт коробок передач',
   'гастробокс','изделия из меха','шубы из','химическая завивка','выездные фуршеты','банкетный зал','прикорневой объем','наращивание волос','завивка волос','холодное восстановление','визажист','косметич','парфюмер','парфюм','леш мастер','ламинирование бровей','бровист','лэшмейк','мастер депиляции','бьюти коворкинг',
   'бюро переводов','конные прогулки','верховая езда','передержка животных','выгул собак','зоогостиниц','грумер','прокат костюмов','пошив на заказ','плетение из ротанга','изделия из ротанга','мастер ротанга','выпечк','пироги','пирожки','моти на заказ','фуршет','домашняя кулинария','сыровар','авторские украшения','подарочные корзины','портреты на заказ',
   'оконные конструкции','окна под ключ','промывка','прочистка канализации','откачка септиков','промышленный альпинизм','механизированная штукатурка','перетяжка мебели','погрузчик','штабелер','развал схождение','автозапчаст','выездная диагностика','выкуп авто','малярные работы','изготовление ключей','сборка мебели','пескоструй','порошковая покраска','мотосервис','проектирование домов','строим дома','заборы под ключ',
@@ -157,7 +159,7 @@ const noiseMatches=(name,term)=>{
 };
 const commercialOffer = text => /(?:^|[^\p{L}])(?:записаться|запись|записи|запишитесь|заказ|заказать|стоимость|прайс|цен[аы]|услуги|доставк|прода[еёю]|в наличии|изготов|оказыва[ею]|принима[ею]|аренда|руб(?:\W|$)|₽)/u.test(text);
 const competitor = name => /(?:дизайн|дизайнер|design|smm|смм|таргетолог|логотип|веб[ -]?студия|digital)/u.test(name)&&
- !/интерьер|ландшафт|мебел|кухн|ногт|маникюр|одежд|украшен|флорист|дизайнерские игруш|архитектур|аэродизайн/u.test(name);
+ !/интерьер|ландшафт|мебел|кухн|ногт|маникюр|одежд|украшен|флорист|дизайнерские игруш|архитектур|аэродизайн|(?:ремонт и дизайн|дизайн и ремонт|дизайн-проект) (?:ваших |вашей )?(?:квартир|дом[ао])|мастерская дизайна и декора/u.test(name);
 function businessNoise(name, description='') {
  const text=name+' '+description;
  const exceptions=new Set();
@@ -170,6 +172,16 @@ function businessNoise(name, description='') {
 }
 function disqualifyingContext(row) {
  const name=normalizeContent(cleanGroupName(row)),description=normalizeContent(row.description||'');
+ const category=normalizeContent(row.category||row.activity).trim();
+ // Topic words in sports commentary, role-play worlds and account trading
+ // do not indicate real-world furniture, local service or retail businesses.
+ if(/диванн[а-я]*\s+(?:аналитик|эксперт|комментатор|критик)|(?:^|\s)на диване(?=$|[^\p{L}])/u.test(name)&&
+    !/мебел|перетяжк|обивк|химчист|ремонт диван/u.test(name+' '+description))return true;
+ if(/(?:купить|продать|выкуп|скупка|покупка|продажа|продам)\s+(?:лекарств|медикамент)|продаж[аи]\s+аккаунтов|роблокс/u.test(name))return true;
+ if(/(?:^|[^\p{L}])(?:rp|рп|role[\s-]?play)(?=$|[^\p{L}])/u.test(name)&&
+    (/games and gaming|игры и геймеры/u.test(category)||/округ|онлайн[- ]проект|игровой сервер|ролевая игра/u.test(name+' '+description)))return true;
+ if(/^(?:games and gaming|игры и геймеры)$/u.test(category)&&
+    /студия игр|мастерская русификаций|аниматоры школы/u.test(name))return true;
  if(/(?:начальная|средняя общеобразовательная) школа|находки (?:для|на|с|из) |распаковки|промокоды|оптовые закупки с wb|распродажа аккаунтов|дешевые подписчики|заработок онлайн/u.test(name))return true;
  if(/(?:партнерская ссылка|партнерские ссылки|мои находки|каталог находок|подборки с (?:озон|вб|wb)|заработок без вложений|гарантированный доход)/u.test(description))return true;
  if(competitor(name))return true;
@@ -220,7 +232,10 @@ export const isLeadFitName = row => {
   if (/(?:работа|заработок)\s+(?:с\s+телефона|на\s+дому|без\s+вложений)|пассивный\s+доход|(?:клуб|группа)\s+любителей\s+(?:фотограф|музык|путешеств)/u.test(name)) return false;
   // A name must contain an explicit niche or commercial signal. The old
   // two-word fallback admitted names such as “Мама”, “Ozon” and gibberish.
-  const hits = leadMarkers.filter(term => markerMatches(name, term));
+  // «Центральный округ» or a city district alone is not a service centre.
+  const hits = leadMarkers.filter(term => term==='центр'
+    ? /(?:^|[^\p{L}\p{N}])центр(?:а|ы|ов)?(?=$|[^\p{L}\p{N}])/u.test(name)
+    : markerMatches(name, term));
   if (!hits.length) return false;
   if(hits.every(term=>weakMarkers.has(term))&&!concreteWeak.test(name)&&!commercialOffer(name+' '+normalizeContent(row.description)))return false;
   const genericOnly = hits.every(term => ['агентство','студия','центр','сервис','услуг','мастерская','мастер','компани'].includes(term));

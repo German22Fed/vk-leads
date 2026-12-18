@@ -1,11 +1,26 @@
-import {olderEvidence} from './freshness.js?v=11.54.1';
-import {isLeadFitGroup} from './vk-data.js?v=11.54.1';
-import {hasCandidateInterval,filterGroups} from './core.js?v=11.54.1';
+import {olderEvidence} from './freshness.js?v=11.54.2';
+import {isLeadFitGroup} from './vk-data.js?v=11.54.2';
+import {hasCandidateInterval,filterGroups} from './core.js?v=11.54.2';
 export function syncPeriodButtons(period,root=document){
   root.querySelectorAll('[data-cloud-period],[data-period]').forEach(b=>{
     const active=(b.dataset.cloudPeriod??b.dataset.period)===period;
     b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active));
   });
+}
+// Evaluate the batch before time filtering so identical shells do not keep
+// reappearing one by one in the hourly feed. Do not remove them from tracking.
+export function suppressEmptyClones(rows){
+  const clusters=new Map(),skip=new Set();
+  for(const g of rows){
+    if(g.posts!==0||String(g.description||'').trim()||g.members>5||
+       (g.city&&g.city!=='Город не указан'))continue;
+    const key=g.name.normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    if(key.length<16||key.split(' ').length<3)continue;
+    if(!clusters.has(key))clusters.set(key,new Set());
+    clusters.get(key).add(g.id);
+  }
+  for(const ids of clusters.values())if(ids.size>=5)for(const id of ids)skip.add(id);
+  return skip.size?rows.filter(g=>!skip.has(g.id)):rows;
 }
 export function validateFeed(data,now=Date.now()){
   if(data?.version!==1||!Array.isArray(data.groups)||!['ok','waiting'].includes(data.status))throw Error('Некорректный ответ сборщика.');
@@ -14,7 +29,7 @@ export function validateFeed(data,now=Date.now()){
   const age=Math.max(0,now-data.updatedAt),stale=age>6*3600000,degraded=age>3600000;
   const maxAge=stale?3600000:degraded?6*3600000:3600000;
   const seen=new Set();
-  return {...data,stale,degraded,groups:stale?[]:data.groups.filter(g=>{
+  const verified=stale?[]:data.groups.filter(g=>{
     const a=g.observation?.appearance;
     if(seen.has(g.id)||g.collectorFeed!==true||!isLeadFitGroup(g)||g.available!==true||
        !hasCandidateInterval(g)||!Number.isFinite(a.from)||!Number.isFinite(a.to)||a.from>a.to||a.to>now||
@@ -23,7 +38,9 @@ export function validateFeed(data,now=Date.now()){
        olderEvidence(g,a,g.observation.oldestObservedPost,now)||
        !Number.isFinite(g.members)||g.members>500||g.wallUnavailable!==false)return false;
     seen.add(g.id);return true;
-  })};
+  });
+  const groups=suppressEmptyClones(verified);
+  return {...data,stale,degraded,groups,emptyClones:verified.length-groups.length};
 }
 const countLabel='В выбранном периоде с текущими фильтрами: ';
 export function syncFeedCount(count,root=document){
@@ -57,6 +74,7 @@ export function coverageText(data){
     (c.gapSeconds!==null?`Пауза между проходами: ${Math.round(c.gapSeconds/60)} мин. `:'')+
     `В сохранённой базе: ${c.tracked}. Готовы к показу: ${n.published}; ждут проверки: ${n.pendingVerification}; исключены по контенту: ${n.adult||0}; не подходят по тематике: ${n.irrelevant}; не подходят по аудитории: ${n.audience}; старые материалы: ${n.oldPosts}; недоступны/ошибка стены: ${n.unavailable+n.wallError+n.withdrawn}; без интервала: ${n.withoutInterval}; вне последних суток: ${n.olderInterval||0}. `+
     `Пересекают границы периода и не включены в точную подборку: последний час — ${c.periods['1h'].uncertainBoundary}, 1–3 часа — ${c.periods['1-3h'].uncertainBoundary}. `+
+    (data.emptyClones?`Скрыты пустые страницы с массово повторяющимися названиями (${data.emptyClones}). `:'')+
     (c.retentionDropped?`Удалено из истории из-за ограничения хранения: ${c.retentionDropped}. `:'')+
     'Количество карточек не равно числу созданных в VK групп. Интервал наблюдения не подтверждает регистрацию.';
 }

@@ -81,7 +81,35 @@ test('Place names, school pages, gift bait and photo archives do not qualify on 
  for(const name of ['Фотограф Анна','Кухни Эконом','Клуб танцев','Организация праздников','Окна в Туле','Курсы английского','Турагентство Ветер','Праздники под ключ'])assert.equal(isLeadFitGroup({id:1,name}),true,name);
 });
 
-import {feedOutcome,syncFeedCount} from '../dist/hosted-feed.js';
+import {feedOutcome,syncFeedCount,suppressEmptyClones} from '../dist/hosted-feed.js';
+test('Non-business uses of furniture and centre, role-play and resale noise are not leads',()=>{
+ for(const [name,category] of [
+   ['Диванная аналитика','Sports'],['Валера на Диване | ВНД','Humor'],['Новый Центральный округ','Public page'],
+   ['Cristalick Rp Центральный округ','Games and\u00a0Gaming'],['Магазин услуг RP','Games and Gaming'],
+   ['Сервис: продать лекарства','Public page'],['Инди-студия игр','Games and Gaming']
+ ])assert.equal(isLeadFitGroup({id:42,name,category}),false,name);
+ for(const [name,category] of [
+   ['Служба доставки курьером','Public page'],['Аренда игровых приставок и VR','Games and Gaming'],
+   ['Центральная Мойка самообслуживания!','Professional Services'],['Ремонт и дизайн ваших квартир и домов','Professional Services'],
+   ['Стрижки 500 рублей!!! Окрашивание','Professional Services'],['Сладости от Миланы','Cooking and Food'],
+   ['Покраска авто в Пензе','Professional Services'],['Изделия из эпоксидной смолы','Arts and Crafts'],
+   ['Мебельный центр','Public page'],['Диваны на заказ','Public page'],
+   ['Маникюр | Центральный округ','Beauty and health'],['Одежда для собак, Екатеринбург','Animals'],
+   ['Химчистка пятен на диване','Professional services']
+ ])assert.equal(isLeadFitGroup({id:42,name,category}),true,name);
+});
+test('Empty repeated shells are screened across periods while real updates and local shops survive',()=>{
+ const group={name:'Служба доставки курьером!',members:1,city:'Город не указан',description:'',posts:0};
+ const repeated=Array.from({length:6},(_,id)=>({...group,id:id+1}));
+ repeated[3].name='СЛУЖБА ДОСТАВКИ КУРЬЕРОМ';
+ assert.equal(suppressEmptyClones(repeated.slice(0,4)).length,4);
+ assert.equal(suppressEmptyClones(repeated).length,0);
+ repeated[3].posts=1;
+ const real=[{...group,id:10,description:'Доставка еды по городу'},{...group,id:11,city:'Пенза'},{...group,id:12,members:14}];
+ assert.deepEqual(suppressEmptyClones([...repeated,...real]).map(g=>g.id),[4,10,11,12]);
+ assert.equal(suppressEmptyClones(repeated.map(g=>({...g,name:'Маникюр'}))).length,6);
+ assert.equal(suppressEmptyClones(repeated.map(g=>({...g,id:3}))).length,6);
+});
 test('Live count follows period changes before refresh and preserves collector errors',()=>{
  const state=feedOutcome({status:'ok',groups:[{},{}],updatedAt:Date.now()},0);
  const elements={cloudStatus:{textContent:state.message},searchFeedback:{textContent:state.title+'. '+state.message}};
