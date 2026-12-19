@@ -1,7 +1,7 @@
-import {priority,sortProspects} from './lead-priority.js?v=11.56';
+import {priority,sortProspects} from './lead-priority.js?v=11.57';
 import {uniqueLeads} from './lead-identity.js';
-import {ownedPhotoDate,olderEvidence,startingBusiness,intervalInside} from './freshness.js?v=11.56';
-import {isAdultGroup, inspectContent} from './vk-data.js?v=11.56';
+import {ownedPhotoDate,olderEvidence,startingBusiness,intervalInside} from './freshness.js?v=11.57';
+import {isAdultGroup, inspectContent} from './vk-data.js?v=11.57';
 export const DEFAULT_TEMPLATE="Здравствуйте!\n\nМеня зовут Герман, я профессиональный дизайнер и руководитель команды GRM Studio.\n\nПредлагаю профессиональное оформление вашего сообщества ВКонтакте, которое поможет выделиться среди конкурентов, повысить доверие клиентов и сделать ваш бизнес более привлекательным.\n\nЧто входит в оформление:\n• Разработка стильной обложки и аватара\n• Создание единого фирменного стиля\n• Дизайн кнопок меню и виджетов\n• Оформление карточек товаров и услуг\n• Разработка визуальных элементов сообщества\n\nСтоимость оформления — всего 1 500 ₽!\n\nСделаю ваше сообщество стильным, современным и привлекательным для потенциальных клиентов.\n\nПримеры моих работ:\nhttps://vk.ru/club240234680\nhttps://vk.ru/club239999236\nhttps://vk.ru/remonthomee\nhttps://vk.ru/club239566795\n\nХотели бы обновить оформление вашего сообщества? Буду рад сотрудничеству!\n\nОПЛАТА ТОЛЬКО ПОСЛЕ ПОЛНОГО ВЫПОЛНЕНИЯ РАБОТЫ!";
 // Migrate the stored offer without erasing the user's wording or links.
 export function migrateOfferPrice(text) {
@@ -51,6 +51,7 @@ export function filterGroups(groups,f,now=Date.now()){
  if(f.view!=='pipeline'&&g.status==='hidden')return false;
  if(f.view==='discover'&&(g.handledDuplicate||['opened','sent','replied','interested','client'].includes(g.status)))return false;
  if(f.view==='discover'&&f.needsDesign&&!f.exact&&g.avatar===true&&g.cover===true)return false;
+ if(f.view==='discover'&&f.noAvatar&&g.avatar!==false)return false;
  if(f.onlyNew&&g.seen)return false;
  if(f.exact&&!(g.posts>=2&&g.posts<=3&&g.avatar===true&&g.cover===true))return false;
  if(f.canMessage&&g.canMessage!==true)return false;
@@ -62,7 +63,7 @@ export function filterGroups(groups,f,now=Date.now()){
  });
  if(!f.noSort){
   if(f.sort==='id'||f.sort==='new')result.sort((a,b)=>f.sort==='id'?b.id-a.id:(timestamp(b)||0)-(timestamp(a)||0)||b.id-a.id);
-  else if(f.sort==='score')sortProspects(result,now);
+  else if(f.sort==='score'||f.sort==='launch')sortProspects(result,now,f.sort==='launch'&&f.view==='discover'&&f.dateBasis==='appeared');
  }
  return uniqueLeads(result,{groupNames:f.view==='discover'&&f.groupNames,byIdOnly:f.view==='saved'||f.view==='pipeline'});
 }
@@ -74,7 +75,7 @@ export function hourlyOptions(groups,f,now=Date.now()){
  const list=filterGroups(recent,{...f,noSort:true},now);
  const choices=[];
  for(const [key,label] of [
-   ['needsDesign','с аватаром и обложкой'],['startingOnly','свыше 10 постов или 150 подписчиков'],
+   ['noAvatar','остальные по вашему запросу'],['needsDesign','с аватаром и обложкой'],['startingOnly','свыше 10 постов или 150 подписчиков'],
    ['focusOnly','без приоритета'],['exact','без условия «2–3 поста и оформление»']
  ]){
    if(!f[key]||(key==='needsDesign'&&f.exact))continue;
@@ -97,4 +98,12 @@ export function searchPlan(text,limit){
 }
 export function messageFor(g,template){return template.replaceAll('{name}',g.name);}
 export function dialogUrl(g,text){if(!Number.isSafeInteger(g.id)||g.id<=0)throw Error('Некорректный ID');return `https://vk.ru/im?sel=-${g.id}&msg=${encodeURIComponent(text)}`;}
-export function normalizeGroup(g,wall){return {id:g.id,name:g.name,oldestOwnedPhotoAt:ownedPhotoDate(g.crop_photo?.photo,g.id),screenName:g.screen_name,city:g.city?.title||'Город не указан',category:g.activity||'Сообщество',members:g.members_count??null,posts:wall?.count??null,avatar:g.has_photo===undefined?null:!!g.has_photo,photo:g.photo_200||'',cover:g.cover?.enabled===undefined?null:!!g.cover.enabled,coverUrl:g.cover?.images?.at(-1)?.url||'',canMessage:g.can_message==null?null:!!g.can_message,description:g.description||'',latestPost:wall?.items?.filter(p=>!p.is_pinned).sort((a,b)=>b.date-a.date)[0]?.date??null,...(wall?{contentSafety:inspectContent(g,wall.items||[])}:{}),source:'VK API',wallUnavailable:!wall};}
+// A fallback image URL is common even when VK explicitly returns has_photo=0.
+function vkFlag(value){
+ if(value===true||value===1||value==='1')return true;
+ if(value===false||value===0||value==='0')return false;
+ return null;
+}
+export function normalizeGroup(g,wall){
+ const avatar=vkFlag(g.has_photo),cover=vkFlag(g.cover?.enabled);
+ return {id:g.id,name:g.name,oldestOwnedPhotoAt:ownedPhotoDate(g.crop_photo?.photo,g.id),screenName:g.screen_name,city:g.city?.title||'Город не указан',category:g.activity||'Сообщество',members:g.members_count??null,posts:wall?.count??null,avatar,photo:avatar===false?'':g.photo_200||'',cover,coverUrl:cover===false?'':g.cover?.images?.at(-1)?.url||'',canMessage:g.can_message==null?null:!!g.can_message,description:g.description||'',latestPost:wall?.items?.filter(p=>!p.is_pinned).sort((a,b)=>b.date-a.date)[0]?.date??null,...(wall?{contentSafety:inspectContent(g,wall.items||[])}:{}),source:'VK API',wallUnavailable:!wall};}

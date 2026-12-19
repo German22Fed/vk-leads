@@ -77,17 +77,34 @@ export function priority(g,now=Date.now()){
  return {tier,focus,value:Math.max(0,Math.min(100,value)),reasons,suggestion,angle};
 }
 const tiers={request:4,focus:3,review:2,early:1,closed:0};
-export function sortProspects(rows,now){
+// Prioritise missing artwork without changing the commercial score. A blank
+// profile is not itself a sign that the owner accepts orders or wants design.
+function launchBand(g,now){
+ const a=g.observation?.appearance;
+ if(g.canMessage===false)return 4;
+ if(g.avatar!==false||!a||!Number.isFinite(a.from)||!Number.isFinite(a.to)||
+    a.to>now||a.from>a.to||a.to-a.from>HOUR)return 3;
+ if(now-a.from<=HOUR)return 0;
+ if(now-a.from<=3*HOUR)return 1;
+ return 3;
+}
+export function sortProspects(rows,now,launchesFirst=false){
  const ranks=new Map(rows.map(g=>[g,priority(g,now)]));
  return rows.sort((a,b)=>{
    const x=ranks.get(a),y=ranks.get(b);
+   if(launchesFirst){
+     const left=launchBand(a,now),right=launchBand(b,now);
+     if(left!==right)return left-right;
+     if(left<3)return Number(b.cover===false)-Number(a.cover===false)||
+       b.observation.appearance.to-a.observation.appearance.to||b.id-a.id;
+   }
    return tiers[y.tier]-tiers[x.tier]||y.value-x.value||
      (b.observation?.appearance?.to||0)-(a.observation?.appearance?.to||0)||b.id-a.id;
  });
 }
 export function shortIntro(g){
  const {angle}=priority(g);
- const offer=g.cover===false?'предложить вариант обложки, чтобы сразу было видно, '+angle:g.avatar===false?'подобрать аватар в стиле вашей обложки':'показать идею для оформления страницы';
+ const offer=g.avatar===false&&g.cover===false?'предложить аватар и обложку в едином стиле, чтобы сразу было видно, '+angle:g.cover===false?'предложить вариант обложки, чтобы сразу было видно, '+angle:g.avatar===false?'подобрать аватар в стиле вашей обложки':'показать идею для оформления страницы';
  return 'Здравствуйте! Я Герман из GRM Studio. Для сообщества «'+String(g.name||'').trim()+'» могу '+offer+'. Оформление стоит 1 500 ₽, оплата после выполнения работы. Показать пример?';
 }
 export function responseStats(rows){

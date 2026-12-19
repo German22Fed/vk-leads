@@ -185,6 +185,7 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
     }
     }
   }
+  const artwork=await refreshArtwork(engine.state.records,api,clock);
   const now=clock();
   compactState(engine.state,now);
   const groups=Object.values(engine.state.records).filter(r=>eligible(r,now)).map(r=>({
@@ -196,7 +197,7 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
   engine.state.runs=engine.state.runs.slice(0,10).map(({error,...r})=>r);
   return {state:engine.state,feed:{version:1,status:'ok',updatedAt:now,startedAt:engine.state.bootstrap.at,
     observation:{checked:run.checked,returned:run.returned,deleted:run.deleted,usable:run.usable,omitted:run.omitted,incomplete:run.incomplete,tracked:Object.keys(engine.state.records).length,frontierProbes:Object.keys(engine.state.frontierWatch.probes).length,frontierCandidates:groups.filter(g=>g.observation.appearance.kind==='frontier_candidate').length},
-    verification:{limit:RECHECK_LIMIT,attempted:candidates.length,published:groups.length,brandChecks:extras.length,
+    verification:{artwork,limit:RECHECK_LIMIT,attempted:candidates.length,published:groups.length,brandChecks:extras.length,
       brandMatches:extras.filter(r=>eligible(r,now)).length},
     coverage:{...diagnostics,secondLook,requalified:renames.length,scanStart,scanEnd:scanStart+run.checked-1,checkedThisPass:run.checked,aheadCheck:engine.state.aheadCheck,
       gapSeconds:previousRun?Math.round((run.startedAt-previousRun.finishedAt)/1000):null,
@@ -205,14 +206,61 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
     note:'Кандидаты по росту ID и переходу из недоступного ответа в существующее сообщество. Время регистрации не подтверждено; восстановленные или ранее скрытые группы полностью исключить нельзя.'}};
 }
 
+// A group often uploads a photo while wall checks for the rest of the batch
+// are still running. Recheck graphics in bulk without resetting the group's age
+// or extending its wall/profile verification just because a photo was read.
+export async function refreshArtwork(records,api,clock=Date.now){
+  const now=clock(),stats={checked:0,changed:0,unavailable:0,interrupted:false};
+  const pending=Object.values(records).filter(r=>r.group&&candidate(r)&&
+    r.appearance.from>=now-3*HOUR&&r.appearance.to<=now&&
+    (r.group.avatar!==true||r.group.cover!==true)&&
+    Math.max(r.group.verifiedAt||0,r.group.artworkCheckedAt||0)<=now-120000&&eligible(r,now))
+    .sort((a,b)=>Number(b.group.avatar===false)-Number(a.group.avatar===false)||
+      (a.group.artworkCheckedAt||0)-(b.group.artworkCheckedAt||0)||b.appearance.to-a.appearance.to)
+    .slice(0,396);
+  for(let i=0;i<pending.length;i+=99){
+    const batch=pending.slice(i,i+99),ids=[1,...batch.map(r=>r.id)];
+    let rows;
+    try{
+      rows=groupRows(await api('groups.getById',{group_ids:ids.join(','),fields}),ids,{allowIncomplete:true});
+      if(!rows.some(g=>g.id===1&&isUsableGroup(g)))throw Error('control');
+    }catch{stats.interrupted=true;break;}
+    const byId=new Map(rows.map(g=>[g.id,g]));
+    for(const r of batch){
+      const row=byId.get(r.id),g=r.group;
+      if(!isUsableGroup(row)||row.is_closed||isAdultGroup(row)||row.name!==g.name){
+        r.available=false;stats.unavailable++;continue;
+      }
+      const art=normalizeGroup(row);
+      if(g.avatar!==art.avatar||g.cover!==art.cover)stats.changed++;
+      Object.assign(g,{avatar:art.avatar,cover:art.cover,photo:art.photo,coverUrl:art.coverUrl,artworkCheckedAt:clock()});
+      if(art.oldestOwnedPhotoAt)g.oldestOwnedPhotoAt=Math.min(g.oldestOwnedPhotoAt??Infinity,art.oldestOwnedPhotoAt);
+      stats.checked++;
+    }
+  }
+  return stats;
+}
 export function brandChecks(records,now,limit=72){
   if(limit<=0)return [];
-  return Object.values(records).filter(r=>r.group&&r.available&&candidate(r)&&!r.frontierWithdrawn&&
-    r.appearance.from>=now-DAY&&r.appearance.to<=now&&(r.group.avatar===true||r.group.description?.trim().length>=35)&&r.group.cover!==true&&
+  const candidates=Object.values(records).filter(r=>r.group&&r.available&&candidate(r)&&!r.frontierWithdrawn&&
+    r.appearance.from>=now-DAY&&r.appearance.to<=now&&(r.group.avatar===true||r.group.description?.trim().length>=35||
+      r.group.avatar===false&&r.appearance.from>=now-3*HOUR&&r.group.name.trim().length>=5)&&r.group.cover!==true&&
     Number.isFinite(r.group.members)&&r.group.members<=500&&verdict(r,now)!=='older'&&
     (!r.brandCheckedAt||r.brandCheckedAt<now-(r.appearance.from>=now-HOUR?15*60000:r.appearance.from>=now-3*HOUR?30*60000:2*HOUR))&&!isLeadFitGroup(r.group)&&possibleBrand(r.group))
    .sort((a,b)=>Number(b.appearance.from>=now-3*HOUR)-Number(a.appearance.from>=now-3*HOUR)||
-     (a.brandCheckedAt||0)-(b.brandCheckedAt||0)||b.appearance.to-a.appearance.to).slice(0,limit);
+     (a.brandCheckedAt||0)-(b.brandCheckedAt||0)||b.appearance.to-a.appearance.to);
+  // Explore a small sample of sparse brand-like profiles. They must still pass
+  // the existing business post, safety, and freshness tests to be published.
+  const picked=[];let sparse=0;
+  for(const r of candidates){
+    if(r.group.avatar===false&&(r.group.description?.trim().length||0)<35){
+      if(sparse>=12)continue;
+      sparse++;
+    }
+    picked.push(r);
+    if(picked.length>=limit)break;
+  }
+  return picked;
 }
 export function coverageReport(state,now,groups){
   const rows=Object.values(state.records),counts={withoutInterval:0,olderInterval:0,withdrawn:0,adult:0,irrelevant:0,audience:0,oldPosts:0,unavailable:0,wallError:0,pendingVerification:0,published:0};

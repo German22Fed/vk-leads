@@ -67,3 +67,12 @@
 .cardactions .directDraft:hover,.cardactions .directDraft:focus-visible{background:#342ca2}
 .cardactions .letterHint{flex:1 1 100%;font-size:13px;color:#7e4c04;background:#fff5da;padding:9px 12px;border-radius:10px}
 .cardactions .details{min-height:39px}
+
+#noAvatarControl[hidden],#focusControl[hidden]{display:none}
+.chip#noAvatarControl{border-color:#a6dbcf;color:#116955;background:#f2fcf9}
+.chip#noAvatarControl:has(input:checked){color:white;background:#087660;border-color:#087660}
+#noAvatarControl input{accent-color:#095e4d}
+#noAvatarCount{border-left-color:currentColor;font-variant-numeric:tabular-nums}
+.card .tag.missingAvatar{color:#08634f;background:#dff7ef;font-weight:650}
+.card .emptyAvatar{outline:1px dashed #82b8ac;outline-offset:-5px;color:#186e5f;background:#effaf7;font:20px/1 system-ui}
+@media(max-width:600px){.filterbar #sort{flex:1 0 100%;font-size:13px;min-height:40px}}

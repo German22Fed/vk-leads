@@ -1,15 +1,15 @@
-import {shortIntro,responseStats} from './lead-priority.js?v=11.56';
-import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.56';
-import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.56';
-import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.56';
-import {makeQuickAction,messageMode,quickEligible} from './quick-send.js?v=11.56';
-import {getBridge} from './vk-start.js?v=11.56';
-import {initCollector,collectorRequest} from './collector-ui.js?v=11.56';
-import {SNAPSHOT_DB} from './feed-transport.js?v=11.56';
-import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.56';
+import {shortIntro,responseStats} from './lead-priority.js?v=11.57';
+import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.57';
+import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.57';
+import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.57';
+import {makeQuickAction,messageMode,quickEligible} from './quick-send.js?v=11.57';
+import {getBridge} from './vk-start.js?v=11.57';
+import {initCollector,collectorRequest} from './collector-ui.js?v=11.57';
+import {SNAPSHOT_DB} from './feed-transport.js?v=11.57';
+import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.57';
 const hostedFeed=location.hostname==='german22fed.github.io';
-import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,hourlyOptions,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.56';
-import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.56';
+import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,hourlyOptions,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.57';
+import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.57';
 const CONFIGURED_APP_ID=54829568;
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeImage=s=>{try{return new URL(s).protocol==='https:'?esc(s):'';}catch{return '';}};
@@ -50,7 +50,7 @@ const groups=()=>mode==='demo'?demo:hostedFeed&&view==='discover'?
 const persist=()=>{if(mode==='demo')return;reconcileProgress(progressState,read('radar.leadState',{}));rememberProgress(progressState,live);if(write('radar.leadState',progressState))write('radar.live',personalArchive(live));};
 window.addEventListener('storage',event=>{if(event.key!=='radar.leadState')return;reconcileProgress(progressState,read('radar.leadState',{}));rememberProgress(progressState,live);render();});
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),5000);}
-function filters(){return {view,focusOnly:view==='discover'&&$('focusOnly').checked,groupNames:$('groupNames').checked,query:$('filterQuery').value.trim(),onlyNew:$('onlyNew').checked,needsDesign:$('needsDesign').checked,startingOnly:$('startingOnly').checked,exact:$('exact').checked,canMessage:$('canMessage').checked,period:$('period').value,dateBasis:$('dateBasis').value,minHours:$('minHours').value,maxHours:$('maxHours').value,allowDemo:mode==='demo',sort:$('sort').value};}
+function filters(){return {view,noAvatar:view==='discover'&&$('noAvatar').checked,focusOnly:view==='discover'&&$('focusOnly').checked,groupNames:$('groupNames').checked,query:$('filterQuery').value.trim(),onlyNew:$('onlyNew').checked,needsDesign:$('needsDesign').checked,startingOnly:$('startingOnly').checked,exact:$('exact').checked,canMessage:$('canMessage').checked,period:$('period').value,dateBasis:$('dateBasis').value,minHours:$('minHours').value,maxHours:$('maxHours').value,allowDemo:mode==='demo',sort:$('sort').value};}
 const statuses={new:'Не обработано',opened:'Диалог открыт',sent:'Предложение отправлено',replied:'Ответили',interested:'Есть интерес',client:'Клиент',hidden:'Не подходит'};
 function outcomes(rows){
  const stats=responseStats(rows);
@@ -60,26 +60,29 @@ function outcomes(rows){
  }).join('')+'<small>Только новые отметки на этом устройстве. Клиенты входят в число заинтересованных и ответивших. Открытие чата не считается отправкой.</small>';
 }
 function priorityPanel(g,s){
- const label={request:'Возможный запрос на дизайн',focus:'В первую очередь',review:'Проверить вручную',early:'Мало данных',closed:'Сообщения закрыты'}[s.tier];
- const tags=s.tier==='early'?'Пока мало признаков работающего бизнеса':s.reasons.slice(0,2).map(esc).join(' · ')||'Недостаточно данных';
+ const bare=g.avatar===false&&s.tier==='early';
+ const label={request:'Возможный запрос на дизайн',focus:'В первую очередь',review:'Проверить вручную',early:bare?'На старте':'Мало данных',closed:'Сообщения закрыты'}[s.tier];
+ const tags=bare?'Аватарка не загружена'+(g.posts===0?' · Нет публикаций':''):s.tier==='early'?'Пока мало признаков работающего бизнеса':s.reasons.slice(0,2).map(esc).join(' · ')||'Недостаточно данных';
  const stage=view==='pipeline'?'<select class="statusselect stage" aria-label="Статус работы с сообществом">'+Object.entries(statuses).map(([v,t])=>'<option value="'+v+'" '+(v===g.status?'selected':'')+'>'+t+'</option>').join('')+'</select>':'';
- return '<div class="priority '+(s.focus?'isFocus':'isReview')+'">'+label+'<b>'+s.value+' / 100</b></div><div class="evidence">'+tags+'</div><p class="reason">'+esc(s.suggestion)+(s.focus?' · '+esc(s.angle):'')+'</p>'+stage;
+ return '<div class="priority '+(s.focus?'isFocus':'isReview')+'">'+label+'<b>'+(bare?'Нужна проверка':s.value+' / 100')+'</b></div><div class="evidence">'+tags+'</div><p class="reason">'+esc(s.suggestion)+(s.focus?' · '+esc(s.angle):'')+'</p>'+stage;
 }
 function render(){
  const viewport={x:window.scrollX,y:window.scrollY,focusId:document.activeElement?.id||''};
  const renderTime=Date.now(), all=groups();
  const discover=view==='discover',known=all.some(g=>g.canMessage===true);
  $('focusControl').hidden=!discover;
+ $('noAvatarControl').hidden=!discover;
  $('canMessage').disabled=!known;
  if(!known)$('canMessage').checked=false;
  $('messageFilterText').textContent=known?'Сообщения открыты':all.some(g=>g.canMessage==null)?'VK не подтвердил доступность сообщений':'Нет подтверждённых диалогов';
  const f=filters(), baseList=filterGroups(all,f,renderTime), list=freshFilter&&view==='discover'?baseList.filter(g=>freshSessionIds.has(g.id)):baseList;
  const focusCount=discover?(f.focusOnly?list.length:filterGroups(all,{...f,focusOnly:true,noSort:true},renderTime).length):0;
  $('focusCount').textContent=focusCount;
+ $('noAvatarCount').textContent=discover?(f.noAvatar?list.length:filterGroups(freshFilter?all.filter(g=>freshSessionIds.has(g.id)):all,{...f,exact:false,noAvatar:true,noSort:true},renderTime).length):0;
  $('leadInsights').hidden=view!=='pipeline';
  if(view==='pipeline')$('leadInsights').innerHTML=outcomes(live);
  if(hostedFeed)$('feedStatus').textContent=discover
-  ?(f.focusOnly?'Показаны только приоритетные проекты. Снимите флажок, чтобы вернуть всю подборку.':'Выше проекты с признаками продаж и пробелами в оформлении. Баллы нужны для сортировки и не означают вероятность ответа.')
+  ?(f.noAvatar?'Только группы без аватарки по последней проверке VK.':f.sort==='launch'&&f.dateBasis==='appeared'&&!f.exact&&!f.focusOnly?'Сначала группы за последние 3 часа без аватарки. В каждом периоде выше те, у кого нет и обложки.':f.focusOnly?'Показаны только приоритетные проекты. Снимите флажок, чтобы вернуть всю подборку.':'Выше проекты с признаками продаж и пробелами в оформлении. Баллы нужны для сортировки и не означают вероятность ответа.')
   :view==='pipeline'?'Меняйте статус на карточке после ответа. Результаты сохраняются на этом устройстве.':'Ваши сохранённые сообщества.';
  const criteria=JSON.stringify({...f,freshFilter});if(criteria!==pageCriteria){currentPage=1;pageCriteria=criteria;}
  const page=pageSlice(list,currentPage);currentPage=page.page;visibleIds=new Set(page.rows.map(g=>g.id));
@@ -109,10 +112,10 @@ function render(){
  $('creationNotice').textContent=snapshotMode&&f.dateBasis==='discovered'?'Свежий снимок VK загружен сейчас. После накопления наблюдений периоды будут показывать сообщества, появившиеся именно в выбранном интервале.':appeared?'Показаны кандидаты по переходу ID в доступное состояние. Это оценка новизны, не подтверждённая дата создания; ранее скрытая группа могла существовать раньше.':created?(mode==='demo'?'Демо: время создания вымышленное. Фильтры показывают, как будет работать подбор при наличии точных дат.':('Источник точного времени создания пока не подключён. Без подтверждённой даты: '+unknown+'.')):'Учитывается первое обнаружение в этой базе. Сообщество могло быть создано раньше.';
  if(byId)$('creationNotice').textContent='Показан свежий снимок VK. Точная дата создания неизвестна.';
  $('emptyTitle').textContent=appeared?'Подходящих новых сообществ пока нет':invalid?'Проверьте диапазон часов':created&&mode==='live'?'Нет подтверждённых дат в этом диапазоне':'В этом диапазоне сообществ не найдено';
- $('emptyText').textContent=f.focusOnly?'Нет приоритетных проектов с выбранными условиями. Отключите «В первую очередь» или расширьте период.':hostedFeed&&view==='discover'?'Нет непросмотренных кандидатов под выбранные условия. Обработанные находятся в «В работе». Снимите фильтр оформления или выберите другой период. Обновление загружает последнюю проверку сборщика; новые карточки появляются после серверного сбора.':freshFilter&&view==='discover'?'Нажмите кнопку периода, чтобы обновить подбор. Повторы скрываются.':snapshotMode?'Измените направление поиска или повторите проверку VK.':appeared?'Нажмите «Найти подходящие сообщества» и оставьте Mini App открытым для наблюдения VK.':created&&mode==='live'?'Точная дата создания не подтверждена VK.':'Измените период или направление поиска.';
+ $('emptyText').textContent=f.noAvatar?'По этим условиям нет групп без аватарки. Снимите фильтр «Только без аватарки» или выберите другой период.':f.focusOnly?'Нет приоритетных проектов с выбранными условиями. Отключите «В первую очередь» или расширьте период.':hostedFeed&&view==='discover'?'Нет непросмотренных кандидатов под выбранные условия. Обработанные находятся в «В работе». Снимите фильтр оформления или выберите другой период. Обновление загружает последнюю проверку сборщика; новые карточки появляются после серверного сбора.':freshFilter&&view==='discover'?'Нажмите кнопку периода, чтобы обновить подбор. Повторы скрываются.':snapshotMode?'Измените направление поиска или повторите проверку VK.':appeared?'Нажмите «Найти подходящие сообщества» и оставьте Mini App открытым для наблюдения VK.':created&&mode==='live'?'Точная дата создания не подтверждена VK.':'Измените период или направление поиска.';
  $('totalStat').textContent=all.length;$('newStat').textContent=all.filter(g=>!g.seen&&g.status!=='hidden').length;$('newChip').textContent=$('newStat').textContent;$('matchStat').textContent=discover?focusCount:'—';$('workStat').textContent=all.filter(g=>!['new','hidden'].includes(g.status)).length;$('savedCount').textContent=all.filter(g=>g.saved).length;$('listCount').textContent=list.length;
  $('demoBanner').hidden=mode!=='demo';renderConnection();
- const cardsHTML=page.rows.map(g=>{const s=score(g,renderTime);const pic=safeImage(g.photo),cover=safeImage(g.coverUrl);return `<article class="card" data-id="${g.id}"><div class="cover" style="background:${g.demo?g.bg:'#e8edf5'};color:${g.demo?g.ink:'#7d8ea8'}">${cover?`<img src="${cover}" alt="Обложка сообщества" loading="lazy" referrerpolicy="no-referrer">`:`<div class="coverart"><div>${esc(g.art||'сообщество')}<span>${esc(g.artSub||'ВКонтакте')}</span></div></div>`}${created&&creationTimestamp(g,mode==='demo')!==null?'<span class="newbadge">◷ ДАТА СОЗДАНИЯ'+(g.demo?' · ДЕМО':'')+'</span>':!g.seen?'<span class="newbadge">● НОВОЕ ДЛЯ ВАС</span>':''}<button class="bookmark ${g.saved?'selected':''}" data-action="save" aria-label="${g.saved?'Убрать из сохранённых':'Сохранить'}">${g.saved?'★':'☆'}</button></div><div class="cardbody"><div class="identity"><div class="avatar" ${g.demo?`style="background:${g.bg};color:${g.ink}"`:''}>${pic?`<img src="${pic}" alt="" loading="lazy" referrerpolicy="no-referrer">`:esc(g.monogram||g.name[0])}</div><div><h3 title="${esc(g.name)}">${esc(g.name)}</h3><p>${esc(g.category)} · ${esc(g.city)}</p></div></div><div class="numbers"><span>♧ <b>${g.members??'—'}</b> подписчиков</span><span>▤ <b>${g.posts??'—'}</b> поста / постов</span></div><div class="tags"><span class="tag good">✓ Данные VK проверены · ${date(g.verifiedAt)}</span>${g.observation?.appearance?.kind==='frontier_candidate'?'<span class="tag">Кандидат по росту ID · создание не подтверждено</span>':''}<span class="tag ${g.avatar?'good':''}">${g.avatar===null?'?':g.avatar?'✓':'−'} Аватарка</span><span class="tag ${g.cover?'good':''}">${g.cover===null?'?':g.cover?'✓':'−'} Обложка</span><span class="tag ${g.canMessage?'good':''}">${g.canMessage==null?'Сообщения не проверены':g.canMessage?'✓ Сообщения открыты':'− Сообщения закрыты'}</span></div>${priorityPanel(g,s)}<div class="cardactions">${contactButtons(g)}${view==='pipeline'?'':'<button class="details" data-action="sent" title="Отметить отправку вручную и убрать из свежей ленты">Уже написал</button>'}<button class="details" data-action="details">Подробнее</button></div><div class="cardfoot"><span>${appeared?'Переход ID: '+date(g.observation.appearance.from)+' — '+date(g.observation.appearance.to):(created?'Создано':'Найдено')+' '+date(created?creationTimestamp(g,mode==='demo'):g.firstSeen)} · ${esc(statuses[g.status]||g.status)}</span><button data-action="hide">Не подходит</button></div></div></article>`;}).join('');
+ const cardsHTML=page.rows.map(g=>{const s=score(g,renderTime);const pic=g.avatar===false?'':safeImage(g.photo),cover=g.cover===false?'':safeImage(g.coverUrl);return `<article class="card" data-id="${g.id}"><div class="cover" style="background:${g.demo?g.bg:'#e8edf5'};color:${g.demo?g.ink:'#7d8ea8'}">${cover?`<img src="${cover}" alt="Обложка сообщества" loading="lazy" referrerpolicy="no-referrer">`:`<div class="coverart"><div>${esc(g.art||(g.cover===false?'Без обложки':'сообщество'))}<span>${esc(g.artSub||'ВКонтакте')}</span></div></div>`}${created&&creationTimestamp(g,mode==='demo')!==null?'<span class="newbadge">◷ ДАТА СОЗДАНИЯ'+(g.demo?' · ДЕМО':'')+'</span>':!g.seen?'<span class="newbadge">● НОВОЕ ДЛЯ ВАС</span>':''}<button class="bookmark ${g.saved?'selected':''}" data-action="save" aria-label="${g.saved?'Убрать из сохранённых':'Сохранить'}">${g.saved?'★':'☆'}</button></div><div class="cardbody"><div class="identity"><div class="avatar${g.avatar===false?' emptyAvatar':''}" ${g.demo?`style="background:${g.bg};color:${g.ink}"`:''}>${pic?`<img src="${pic}" alt="" loading="lazy" referrerpolicy="no-referrer">`:g.avatar===false?'<span aria-label="Нет аватарки">＋</span>':esc(g.monogram||g.name[0])}</div><div><h3 title="${esc(g.name)}">${esc(g.name)}</h3><p>${esc(g.category)} · ${esc(g.city)}</p></div></div><div class="numbers"><span>♧ <b>${g.members??'—'}</b> подписчиков</span><span>▤ <b>${g.posts??'—'}</b> поста / постов</span></div><div class="tags"><span class="tag good">✓ Данные VK проверены · ${date(g.verifiedAt)}</span>${g.observation?.appearance?.kind==='frontier_candidate'?'<span class="tag">Кандидат по росту ID · создание не подтверждено</span>':''}<span class="tag ${g.avatar===false?'missingAvatar':g.avatar?'good':''}">${g.avatar===false?'Без аватарки':g.avatar?'✓ Аватарка':'Аватарка не проверена'}</span><span class="tag ${g.cover?'good':''}">${g.cover===null?'?':g.cover?'✓':'−'} Обложка</span><span class="tag ${g.canMessage?'good':''}">${g.canMessage==null?'Сообщения не проверены':g.canMessage?'✓ Сообщения открыты':'− Сообщения закрыты'}</span></div>${priorityPanel(g,s)}<div class="cardactions">${contactButtons(g)}${view==='pipeline'?'':'<button class="details" data-action="sent" title="Отметить отправку вручную и убрать из свежей ленты">Уже написал</button>'}<button class="details" data-action="details">Подробнее</button></div><div class="cardfoot"><span>${appeared?'Переход ID: '+date(g.observation.appearance.from)+' — '+date(g.observation.appearance.to):(created?'Создано':'Найдено')+' '+date(created?creationTimestamp(g,mode==='demo'):g.firstSeen)} · ${esc(statuses[g.status]||g.status)}</span><button data-action="hide">Не подходит</button></div></div></article>`;}).join('');
  if(cardsHTML!==lastCardsHTML){$('cards').innerHTML=cardsHTML;lastCardsHTML=cardsHTML;}
  $('feedPager').hidden=page.total===0;$('pageInfo').textContent=`${(page.page-1)*36+1}–${Math.min(page.page*36,page.total)} из ${page.total} · Страница ${page.page} из ${page.pages}`;
  $('prevPage').disabled=page.page<=1;$('nextPage').disabled=page.page>=page.pages;
@@ -162,17 +165,18 @@ function selectPeriod(period){
  document.querySelectorAll('.nav[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
  $('mainContent').hidden=false;$('templateView').hidden=true;render();
 }
-function reset(){if(view!=='discover'){$('startingOnly').checked=false;$('needsDesign').checked=false;}for(const id of ['onlyNew','exact','canMessage','focusOnly'])$(id).checked=false;$('filterQuery').value='';$('groupNames').checked=view==='discover';freshFilter=false;render();}
+function reset(){if(view!=='discover'){$('startingOnly').checked=false;$('needsDesign').checked=false;}for(const id of ['onlyNew','exact','canMessage','focusOnly','noAvatar'])$(id).checked=false;$('filterQuery').value='';$('groupNames').checked=view==='discover';freshFilter=false;render();}
 let inputRenderTimer;
-for(const id of ['filterQuery','period','sort','focusOnly','onlyNew','needsDesign','startingOnly','exact','canMessage','groupNames','dateBasis','minHours','maxHours']){const input=['filterQuery','minHours','maxHours'].includes(id);$(id).addEventListener(input?'input':'change',input?()=>{clearTimeout(inputRenderTimer);inputRenderTimer=setTimeout(render,140);}:render);}
+for(const id of ['filterQuery','period','sort','onlyNew','startingOnly','canMessage','groupNames','dateBasis','minHours','maxHours']){const input=['filterQuery','minHours','maxHours'].includes(id);$(id).addEventListener(input?'input':'change',input?()=>{clearTimeout(inputRenderTimer);inputRenderTimer=setTimeout(render,140);}:render);}
 // Period controls only choose a criterion. The explicit update button performs the request.
 document.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>selectPeriod(b.dataset.period));
 $('dateBasis').addEventListener('change',()=>{freshFilter=false;snapshotMode=false;render();});
 $('focusOnly').addEventListener('change',()=>{if($('focusOnly').checked)$('exact').checked=false;render();});
-$('exact').addEventListener('change',()=>{if($('exact').checked){$('needsDesign').checked=false;$('focusOnly').checked=false;}render();});
+$('noAvatar').addEventListener('change',()=>{if($('noAvatar').checked)$('exact').checked=false;render();});
+$('exact').addEventListener('change',()=>{if($('exact').checked){$('noAvatar').checked=false;$('needsDesign').checked=false;$('focusOnly').checked=false;}render();});
 $('needsDesign').addEventListener('change',()=>{if($('needsDesign').checked)$('exact').checked=false;render();});
 $('resetFilters').onclick=reset;$('emptyReset').onclick=reset;
-const selectionFields=['period','dateBasis','sort','filterQuery','minHours','maxHours','onlyNew','focusOnly','groupNames','needsDesign','startingOnly','exact','canMessage'];
+const selectionFields=['period','dateBasis','sort','filterQuery','minHours','maxHours','onlyNew','focusOnly','noAvatar','groupNames','needsDesign','startingOnly','exact','canMessage'];
 let lastSelection;
 function rememberSelection(){
  lastSelection=selectionFields.map(id=>{const el=$(id),key=el.type==='checkbox'?'checked':'value';return [id,key,el[key]];});
