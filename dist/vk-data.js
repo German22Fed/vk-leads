@@ -1,4 +1,4 @@
-import {offerFlags} from './lead-priority.js?v=11.55.1';
+import {offerFlags} from './lead-priority.js?v=11.56';
 export const cleanGroupName = row => typeof row?.name === 'string' ? row.name.trim() : '';
 export const hasGroupName = row => cleanGroupName(row).length > 0;
 
@@ -133,7 +133,8 @@ const genericLeadNames = new Set([
 ]);
 const markerPatterns = new Map();
 const markerMatches = (name, term) => {
-  if (term.includes(' ')) return name.includes(term);
+  if(!name.includes(term))return false;
+  if(term.includes(' '))return true;
   if(!markerPatterns.has(term))markerPatterns.set(term,shortLeadMarkers.has(term)
     ?new RegExp(`(?:^|[^\\p{L}\\p{N}])${term}(?=$|[^\\p{L}\\p{N}])`, 'u')
     :new RegExp(`(?:^|[^\\p{L}\\p{N}])${term}`, 'u'));
@@ -154,6 +155,7 @@ const ambiguousNoise={
 };
 const noisePatterns=new Map();
 const noiseMatches=(name,term)=>{
+  if(!ambiguousNoise[term]&&!name.includes(term))return false;
   if(noisePatterns.has(term))return noisePatterns.get(term).test(name);
   const pattern=ambiguousNoise[term];
   const regex=pattern?new RegExp(`(?:^|[^\\p{L}\\p{N}])${pattern}(?=$|[^\\p{L}\\p{N}])`,'u'):
@@ -192,6 +194,10 @@ function disqualifyingContext(row) {
  if(/(?:пиццери[а-я]* фредди|фнаф|хоррор арты)/u.test(name))return true;
  if(/(?:^|[^a-z])(?:[a-z]*bets|betting)(?:$|[^a-z])/u.test(name)&&
     /(?:ставк[аиу]|азартны[ех] игр|букмекер|прогнозы на спорт)/u.test(description))return true;
+ if(/(?:продаж[аи]|продам|купить|перепродаж[аи]|выкуп|куплю).{0,15}аккаунт|аккаунт.{0,12}(?:купить|продаж)|(?:trading\s*view|spotify|chatgpt|netflix|youtube).{0,30}(?:подписк|премиум|premium)|подписк.{0,30}(?:trading\s*view|spotify|chatgpt|netflix|youtube)/u.test(name))return true;
+ if(/^(?:работа в |вакансии |маркет акции$)|(?:проверенные товары|скидки маркетплейсов|обзоры покупок|подборк[аи] находок)/u.test(name)&&
+    !/(?:салон красоты|студия маникюра|принимаю заказы|для записи|записаться)/u.test(description))return true;
+ if(name==='яблоко'&&!/(?:заказ|доставк|цен[аы]|магазин|в наличии|услуги|ремонт)/u.test(description))return true;
  if(competitor(name))return true;
  if(/заказы на арты|простой монтаж видосов|арты и обры|диджитал-студия|анонимная пиратская радиостанция|графический дизайн на заказ/u.test(description))return true;
  if(/диджитал-студия|сайты и интернет-реклама|рецепты .{0,6}кухня|методы владельцев|начальная школа|^о парфюме$|рецепты на каждый де(?:нь)?$/u.test(name))return true;
@@ -280,7 +286,11 @@ export function businessDescriptionMatch(row){
         /(?:выезжаю|диагностик|обслуживание|гаранти[яю]|ремонтирую|согласовываю ремонт|выполняю|опыт работы)/u.test(direct);
       const scent=/ароматизация (?:бизнеса|коммерческих пространств|помещений)/u.test(name+' '+direct)&&
         /(?:профессиональная ароматизация|создаем индивидуальн|аромамаркетинг|подбираем аромат)/u.test(direct);
-      if(makes.test(direct)||owner.test(direct)||technician||scent)return true;
+      const beauty=/(?:я\s*[-—–]?\s*|работаю |сертифицированн[а-я]+ |ваш )(?:мастер|специалист|технолог)(?:ом)? (?:по )?(?:реконструкции волос|восстановлению волос|кератиновому выпрямлению|окрашиванию волос|наращиванию (?:ногтей|ресниц|волос)|ламинированию (?:ресниц|бровей)|ногтевому сервису|маникюру|педикюру|перманентному макияжу|коррекции фигуры)/u.test(direct);
+      const optical=/(?:оптик[аиу]|салон очков)/u.test(name)&&/(?:владелица салона|владелец салона|изготовление очков|подбор (?:линз|очков)|проверка зрения)/u.test(direct);
+      const products=/(?:серийная|авторская|корпусная|модульная) мебель для (?:спальни|гостиной|детской|кухни|офиса)/u.test(direct)&&/(?:серийная|изготавливаем|производим|на заказ|каталог|от производителя)/u.test(direct);
+      const consulting=/пожарная безопасность/u.test(name)&&/консультации/u.test(direct)&&/(?:помогаю предпринимателям|специалист по пожарной|помогаем компаниям)/u.test(direct);
+      if(makes.test(direct)||owner.test(direct)||technician||scent||beauty||optical||products||consulting)return true;
     }
     return (commercialOffer(description)||/продажа квартир|даю уроки|веду прием|индивидуальные занятия|изготавливаем|выезд на дом/u.test(description))&&leadMarkers.some(term=>!['студия','центр','мастер','эксперт','сервис','компани','услуг','школа'].includes(term)&&markerMatches(description,term));
 }

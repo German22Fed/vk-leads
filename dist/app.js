@@ -1,14 +1,15 @@
-import {shortIntro,responseStats} from './lead-priority.js?v=11.55.1';
-import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.55.1';
-import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.55.1';
-import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.55.1';
-import {makeQuickAction,messageMode,quickEligible} from './quick-send.js?v=11.55.1';
-import {getBridge} from './vk-start.js?v=11.55.1';
-import {initCollector,collectorRequest} from './collector-ui.js?v=11.55.1';
-import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.55.1';
+import {shortIntro,responseStats} from './lead-priority.js?v=11.56';
+import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.56';
+import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.56';
+import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.56';
+import {makeQuickAction,messageMode,quickEligible} from './quick-send.js?v=11.56';
+import {getBridge} from './vk-start.js?v=11.56';
+import {initCollector,collectorRequest} from './collector-ui.js?v=11.56';
+import {SNAPSHOT_DB} from './feed-transport.js?v=11.56';
+import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.56';
 const hostedFeed=location.hostname==='german22fed.github.io';
-import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,hourlyOptions,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.55.1';
-import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.55.1';
+import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,hourlyOptions,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.56';
+import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.56';
 const CONFIGURED_APP_ID=54829568;
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeImage=s=>{try{return new URL(s).protocol==='https:'?esc(s):'';}catch{return '';}};
@@ -27,6 +28,7 @@ const auth = new VkConnection({getBridge,onChange:state=>{
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
 function write(key,data){try{localStorage.setItem(key,JSON.stringify(data));return true;}catch{toast('Не удалось сохранить данные в браузере. Сделайте экспорт базы.');return false;}}
 let settings=read('radar.settings',{}), template=read('radar.template',DEFAULT_TEMPLATE);
+if(typeof template!=='string'||!template.trim())template=DEFAULT_TEMPLATE;
 if(read('radar.template.version','')!=='grm-studio-1500-v2'){template=migrateOfferPrice(template);write('radar.template',template);write('radar.template.version','grm-studio-1500-v2');}
 const isVerifiedGroup=g=>isLeadFitGroup(g)&&Number.isFinite(g?.verifiedAt);
 const isFreshLead=g=>isVerifiedGroup(g)&&Number.isFinite(g?.members)&&g.members<=10000;
@@ -110,7 +112,7 @@ function render(){
  $('emptyText').textContent=f.focusOnly?'Нет приоритетных проектов с выбранными условиями. Отключите «В первую очередь» или расширьте период.':hostedFeed&&view==='discover'?'Нет непросмотренных кандидатов под выбранные условия. Обработанные находятся в «В работе». Снимите фильтр оформления или выберите другой период. Обновление загружает последнюю проверку сборщика; новые карточки появляются после серверного сбора.':freshFilter&&view==='discover'?'Нажмите кнопку периода, чтобы обновить подбор. Повторы скрываются.':snapshotMode?'Измените направление поиска или повторите проверку VK.':appeared?'Нажмите «Найти подходящие сообщества» и оставьте Mini App открытым для наблюдения VK.':created&&mode==='live'?'Точная дата создания не подтверждена VK.':'Измените период или направление поиска.';
  $('totalStat').textContent=all.length;$('newStat').textContent=all.filter(g=>!g.seen&&g.status!=='hidden').length;$('newChip').textContent=$('newStat').textContent;$('matchStat').textContent=discover?focusCount:'—';$('workStat').textContent=all.filter(g=>!['new','hidden'].includes(g.status)).length;$('savedCount').textContent=all.filter(g=>g.saved).length;$('listCount').textContent=list.length;
  $('demoBanner').hidden=mode!=='demo';renderConnection();
- const cardsHTML=page.rows.map(g=>{const s=score(g,renderTime);const pic=safeImage(g.photo),cover=safeImage(g.coverUrl);return `<article class="card" data-id="${g.id}"><div class="cover" style="background:${g.demo?g.bg:'#e8edf5'};color:${g.demo?g.ink:'#7d8ea8'}">${cover?`<img src="${cover}" alt="Обложка сообщества" loading="lazy" referrerpolicy="no-referrer">`:`<div class="coverart"><div>${esc(g.art||'сообщество')}<span>${esc(g.artSub||'ВКонтакте')}</span></div></div>`}${created&&creationTimestamp(g,mode==='demo')!==null?'<span class="newbadge">◷ ДАТА СОЗДАНИЯ'+(g.demo?' · ДЕМО':'')+'</span>':!g.seen?'<span class="newbadge">● НОВОЕ ДЛЯ ВАС</span>':''}<button class="bookmark ${g.saved?'selected':''}" data-action="save" aria-label="${g.saved?'Убрать из сохранённых':'Сохранить'}">${g.saved?'★':'☆'}</button></div><div class="cardbody"><div class="identity"><div class="avatar" ${g.demo?`style="background:${g.bg};color:${g.ink}"`:''}>${pic?`<img src="${pic}" alt="" loading="lazy" referrerpolicy="no-referrer">`:esc(g.monogram||g.name[0])}</div><div><h3 title="${esc(g.name)}">${esc(g.name)}</h3><p>${esc(g.category)} · ${esc(g.city)}</p></div></div><div class="numbers"><span>♧ <b>${g.members??'—'}</b> подписчиков</span><span>▤ <b>${g.posts??'—'}</b> поста / постов</span></div><div class="tags"><span class="tag good">✓ Данные VK проверены · ${date(g.verifiedAt)}</span>${g.observation?.appearance?.kind==='frontier_candidate'?'<span class="tag">Кандидат по росту ID · создание не подтверждено</span>':''}<span class="tag ${g.avatar?'good':''}">${g.avatar===null?'?':g.avatar?'✓':'−'} Аватарка</span><span class="tag ${g.cover?'good':''}">${g.cover===null?'?':g.cover?'✓':'−'} Обложка</span><span class="tag ${g.canMessage?'good':''}">${g.canMessage==null?'Сообщения не проверены':g.canMessage?'✓ Сообщения открыты':'− Сообщения закрыты'}</span></div>${priorityPanel(g,s)}<div class="cardactions">${quickButton(g)}<button class="messagebtn" data-action="message" ${g.demo||g.canMessage===false?'disabled':''}>↗ &nbsp; ${g.canMessage===false?'Сообщения закрыты':'Написать в VK'}</button>${view==='pipeline'?'':'<button class="details" data-action="sent" title="Отметить отправку вручную и убрать из свежей ленты">Уже написал</button>'}<button class="details" data-action="details">Подробнее</button></div><div class="cardfoot"><span>${appeared?'Переход ID: '+date(g.observation.appearance.from)+' — '+date(g.observation.appearance.to):(created?'Создано':'Найдено')+' '+date(created?creationTimestamp(g,mode==='demo'):g.firstSeen)} · ${esc(statuses[g.status]||g.status)}</span><button data-action="hide">Не подходит</button></div></div></article>`;}).join('');
+ const cardsHTML=page.rows.map(g=>{const s=score(g,renderTime);const pic=safeImage(g.photo),cover=safeImage(g.coverUrl);return `<article class="card" data-id="${g.id}"><div class="cover" style="background:${g.demo?g.bg:'#e8edf5'};color:${g.demo?g.ink:'#7d8ea8'}">${cover?`<img src="${cover}" alt="Обложка сообщества" loading="lazy" referrerpolicy="no-referrer">`:`<div class="coverart"><div>${esc(g.art||'сообщество')}<span>${esc(g.artSub||'ВКонтакте')}</span></div></div>`}${created&&creationTimestamp(g,mode==='demo')!==null?'<span class="newbadge">◷ ДАТА СОЗДАНИЯ'+(g.demo?' · ДЕМО':'')+'</span>':!g.seen?'<span class="newbadge">● НОВОЕ ДЛЯ ВАС</span>':''}<button class="bookmark ${g.saved?'selected':''}" data-action="save" aria-label="${g.saved?'Убрать из сохранённых':'Сохранить'}">${g.saved?'★':'☆'}</button></div><div class="cardbody"><div class="identity"><div class="avatar" ${g.demo?`style="background:${g.bg};color:${g.ink}"`:''}>${pic?`<img src="${pic}" alt="" loading="lazy" referrerpolicy="no-referrer">`:esc(g.monogram||g.name[0])}</div><div><h3 title="${esc(g.name)}">${esc(g.name)}</h3><p>${esc(g.category)} · ${esc(g.city)}</p></div></div><div class="numbers"><span>♧ <b>${g.members??'—'}</b> подписчиков</span><span>▤ <b>${g.posts??'—'}</b> поста / постов</span></div><div class="tags"><span class="tag good">✓ Данные VK проверены · ${date(g.verifiedAt)}</span>${g.observation?.appearance?.kind==='frontier_candidate'?'<span class="tag">Кандидат по росту ID · создание не подтверждено</span>':''}<span class="tag ${g.avatar?'good':''}">${g.avatar===null?'?':g.avatar?'✓':'−'} Аватарка</span><span class="tag ${g.cover?'good':''}">${g.cover===null?'?':g.cover?'✓':'−'} Обложка</span><span class="tag ${g.canMessage?'good':''}">${g.canMessage==null?'Сообщения не проверены':g.canMessage?'✓ Сообщения открыты':'− Сообщения закрыты'}</span></div>${priorityPanel(g,s)}<div class="cardactions">${contactButtons(g)}${view==='pipeline'?'':'<button class="details" data-action="sent" title="Отметить отправку вручную и убрать из свежей ленты">Уже написал</button>'}<button class="details" data-action="details">Подробнее</button></div><div class="cardfoot"><span>${appeared?'Переход ID: '+date(g.observation.appearance.from)+' — '+date(g.observation.appearance.to):(created?'Создано':'Найдено')+' '+date(created?creationTimestamp(g,mode==='demo'):g.firstSeen)} · ${esc(statuses[g.status]||g.status)}</span><button data-action="hide">Не подходит</button></div></div></article>`;}).join('');
  if(cardsHTML!==lastCardsHTML){$('cards').innerHTML=cardsHTML;lastCardsHTML=cardsHTML;}
  $('feedPager').hidden=page.total===0;$('pageInfo').textContent=`${(page.page-1)*36+1}–${Math.min(page.page*36,page.total)} из ${page.total} · Страница ${page.page} из ${page.pages}`;
  $('prevPage').disabled=page.page<=1;$('nextPage').disabled=page.page>=page.pages;
@@ -144,10 +146,10 @@ function modal(title,html){$('modalTitle').textContent=title;$('modalBody').inne
 function deleteLocalData(){
   ['radar.live','radar.settings','radar.template','radar.leadState'].forEach(key=>localStorage.removeItem(key));
   const user=Number(new URLSearchParams(location.search).get('vk_user_id'))||'browser';
-  try{indexedDB.deleteDatabase('radar-monitor-'+user);}catch{}
+  try{indexedDB.deleteDatabase('radar-monitor-'+user);indexedDB.deleteDatabase(SNAPSHOT_DB);}catch{}
   for(const id of Object.keys(progressState))delete progressState[id];live=[];settings={};template=DEFAULT_TEMPLATE;mode='live';freshSessionIds=new Set();persist();render();toast('Локальные данные удалены с этого устройства.');
 }
-function legalModal(){modal('Документы и поддержка',`<h3>Политика конфиденциальности</h3><p>VK Leads обрабатывает только открытые данные сообществ, которые возвращает VK API: название, ссылка, описание, число подписчиков, публикации и доступность сообщений. Токен авторизации VK хранится только в памяти текущей сессии и не записывается в экспорт.</p><p>Карточки, фильтры и шаблон сообщения сохраняются локально в браузере. Данные не продаются и не используются для автоматической рассылки. Постоянный сборщик публикует открытые данные сообществ и историю наблюдения в публичном репозитории GitHub и общей ленте. Сервисный ключ владельца хранится в GitHub Secrets; он не передаётся посетителям сайта. Личные статусы и шаблон остаются в браузере. Удаление локальных данных не удаляет публичную базу и историю Git; по этому вопросу обратитесь в поддержку.</p><h3>Пользовательское соглашение</h3><p>Письмо адресуется одному выбранному сообществу. «Отправить сразу» передаёт полный шаблон в VK по одному нажатию при наличии разрешения. В режиме «Письмо без чата» требуется подтверждение VK. Массовой и фоновой отправки нет. Вы обязуетесь соблюдать правила VK, уважать отказ от контакта, не отправлять массовые или повторяющиеся предложения и проверять содержание сообщения перед открытием диалога.</p><p>Время «впервые найдено» означает момент обнаружения в вашей локальной базе и не подтверждает дату создания сообщества.</p><h3>Поддержка</h3><p><a class="link" href="https://github.com/German22Fed/vk-leads/issues" target="_blank" rel="noopener noreferrer">Сообщить об ошибке или запросить помощь на GitHub ↗</a></p><p class="modalnote">Для удаления локальных карточек, фильтров и истории нажмите кнопку ниже. Выход из VK также удаляет токен из памяти после перезагрузки.</p><button class="secondary" id="deleteLocalData">Удалить локальные данные</button>`);$('deleteLocalData').onclick=()=>{if(confirm('Удалить карточки, фильтры и историю с этого устройства?'))deleteLocalData();};}
+function legalModal(){modal('Документы и поддержка',`<h3>Политика конфиденциальности</h3><p>VK Leads обрабатывает только открытые данные сообществ, которые возвращает VK API: название, ссылка, описание, число подписчиков, публикации и доступность сообщений. Токен авторизации VK хранится только в памяти текущей сессии и не записывается в экспорт.</p><p>Карточки, фильтры и шаблон сообщения сохраняются локально в браузере. Данные не продаются и не используются для автоматической рассылки. Постоянный сборщик публикует открытые данные сообществ и историю наблюдения в публичном репозитории GitHub и общей ленте. Сервисный ключ владельца хранится в GitHub Secrets; он не передаётся посетителям сайта. Для восстановления при обрыве связи на устройстве сохраняется последняя публичная подборка. Личные статусы и шаблон остаются в браузере. Удаление локальных данных не удаляет публичную базу и историю Git; по этому вопросу обратитесь в поддержку.</p><h3>Пользовательское соглашение</h3><p>Письмо адресуется одному выбранному сообществу. «Отправить сразу» передаёт полный шаблон в VK по одному нажатию при наличии разрешения. В режиме «Письмо без чата» требуется подтверждение VK. Массовой и фоновой отправки нет. Вы обязуетесь соблюдать правила VK, уважать отказ от контакта, не отправлять массовые или повторяющиеся предложения и проверять содержание сообщения перед открытием диалога.</p><p>Время «впервые найдено» означает момент обнаружения в вашей локальной базе и не подтверждает дату создания сообщества.</p><h3>Поддержка</h3><p><a class="link" href="https://github.com/German22Fed/vk-leads/issues" target="_blank" rel="noopener noreferrer">Сообщить об ошибке или запросить помощь на GitHub ↗</a></p><p class="modalnote">Для удаления локальных карточек, фильтров и истории нажмите кнопку ниже. Выход из VK также удаляет токен из памяти после перезагрузки.</p><button class="secondary" id="deleteLocalData">Удалить локальные данные</button>`);$('deleteLocalData').onclick=()=>{if(confirm('Удалить карточки, фильтры и историю с этого устройства?'))deleteLocalData();};}
 for(const [id,step] of [['prevPage',-1],['nextPage',1]])$(id).onclick=()=>{currentPage+=step;render();$('cards').scrollIntoView({block:'start',behavior:'instant'});};
 $('closeModal').onclick=()=>$('modal').close();
 document.querySelectorAll('#legalNav,#legalBtn').forEach(el=>el.onclick=legalModal);
@@ -208,8 +210,38 @@ async function checkMessaging(){
  quickMode=next;
  quickInfo=next==='direct'?'«Отправить сразу» отправляет полный шаблон выбранной группе от вашей страницы за одно нажатие.':
   next==='box'?'Можно открыть письмо без перехода в чат. Отправку нужно подтвердить в VK.':
-  'VK не подтвердил возможность отправки без чата. Доступно обычное письмо через диалог.';
+  'VK не подтвердил возможность отправки без чата. «Написать в VK» сразу ведёт к черновику. Отправку подтвердите в VK.';
  render();
+}
+function contactButtons(g){
+ const canWrite=mode==='live'&&!g.demo&&g.canMessage!==false&&Number.isSafeInteger(g.id)&&g.id>0;
+ if(!canWrite)return '<button type="button" class="messagebtn" disabled>'+(g.canMessage===false?'Сообщения закрыты':'Письмо недоступно')+'</button>';
+ const edit='<button type="button" class="details" data-action="message">Текст и статус</button>';
+ if(quick.locked(g.id))return '<span class="letterHint">Перед повтором проверьте переписку в VK</span>'+edit;
+ const native=quickButton(g);
+ if(native)return native+edit;
+ const target=isVkHost(window)?'_top':'_blank';
+ return '<a class="messagebtn directDraft" data-action="draft" href="https://vk.ru/im?sel=-'+g.id+'" target="'+target+'" rel="noopener noreferrer" aria-label="Написать в VK — '+esc(g.name)+'">Написать в VK ↗</a>'+edit;
+}
+function startDraft(event,link,g){
+ if(quick.pending||quick.locked(g.id)||mode!=='live'||g.demo||g.canMessage===false){
+   event.preventDefault();toast('Проверьте доступность сообщений.');return;
+ }
+ const text=messageFor(g,template);
+ if(!text.trim()){event.preventDefault();compose(g);return;}
+ // Preserve the click's default navigation. Neither an API request nor
+ // a clipboard promise should delay the opening of the selected dialog.
+ link.href=dialogUrl(g,text);
+ void copyPreparedText(text,{
+  bridge:auth.bridge,clipboard:navigator.clipboard,
+  legacyCopy:value=>{
+   const field=document.createElement('textarea');
+   field.value=value;field.style.cssText='position:fixed;opacity:0;top:0;left:0';field.readOnly=true;
+   document.body.appendChild(field);
+   try{field.focus({preventScroll:true});field.select();return document.execCommand('copy');}
+   finally{field.remove();}
+  }
+ }).then(r=>toast(r.status==='copied'?'Письмо скопировано. Отправку подтвердите в VK.':'Проверьте черновик. Полный текст доступен в «Текст и статус».'));
 }
 function quickButton(g){
  if(view!=='discover'||mode!=='live'||quickMode==='manual'||!quickEligible(g)||quick.locked(g.id))return '';
@@ -250,7 +282,8 @@ async function runQuickLetter(g,button){
  };
  toast(labels[outcome]||labels.unknown);
 }
-$('cards').onclick=e=>{const b=e.target.closest('button[data-action]');if(!b)return;const g=groups().find(x=>x.id===Number(b.closest('[data-id]').dataset.id));if(!g)return;
+$('cards').onclick=e=>{const b=e.target.closest('[data-action]');if(!b)return;const g=groups().find(x=>x.id===Number(b.closest('[data-id]').dataset.id));if(!g){e.preventDefault();return;}
+ if(b.dataset.action==='draft'){startDraft(e,b,g);return;}
  if(b.dataset.action==='quick'){if(e.isTrusted&&!b.disabled)void runQuickLetter(g,b);return;}
  if(quick.pending&&['message','sent','hide'].includes(b.dataset.action)){toast('Дождитесь ответа VK.');return;}
  if(b.dataset.action==='save'){g.saved=!g.saved;g.statusUpdatedAt=Date.now();persist();render();return;}

@@ -62,3 +62,8 @@
 .cardactions .quickLetter{flex:1 1 100%;min-height:44px;background:#f0f3ff;color:#3730a3;border:1px solid #c5cbfa;border-radius:11px;font-size:13px;font-weight:700;cursor:pointer;line-height:1.35;padding:9px}
 .cardactions .quickLetter[data-mode="direct"]{background:#176046;border-color:#11533d;color:white}
 .cardactions .quickLetter:disabled{opacity:.6;cursor:progress}
+
+.cardactions .directDraft{background:#4051ca;color:#fff;text-decoration:none;min-height:44px;display:flex;align-items:center;justify-content:center;line-height:1.35;font-size:14px;border:1px solid #393cb7;border-radius:11px}
+.cardactions .directDraft:hover,.cardactions .directDraft:focus-visible{background:#342ca2}
+.cardactions .letterHint{flex:1 1 100%;font-size:13px;color:#7e4c04;background:#fff5da;padding:9px 12px;border-radius:10px}
+.cardactions .details{min-height:39px}

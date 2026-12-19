@@ -1,6 +1,8 @@
-import {olderEvidence} from './freshness.js?v=11.55.1';
-import {isLeadFitGroup} from './vk-data.js?v=11.55.1';
-import {hasCandidateInterval,filterGroups} from './core.js?v=11.55.1';
+import {LIVE_FEED_URL,liveFeedResolver,hostedCheckpoint,fetchCheckpoint,cachedCheckpoint,timedOut} from './feed-transport.js?v=11.56';
+export {LIVE_FEED_URL,liveFeedResolver};
+import {olderEvidence} from './freshness.js?v=11.56';
+import {isLeadFitGroup} from './vk-data.js?v=11.56';
+import {hasCandidateInterval,filterGroups} from './core.js?v=11.56';
 export function syncPeriodButtons(period,root=document){
   root.querySelectorAll('[data-cloud-period],[data-period]').forEach(b=>{
     const active=(b.dataset.cloudPeriod??b.dataset.period)===period;
@@ -26,10 +28,12 @@ export function validateFeed(data,now=Date.now()){
   if(data?.version!==1||!Array.isArray(data.groups)||!['ok','waiting'].includes(data.status))throw Error('Некорректный ответ сборщика.');
   if(data.status==='waiting')return {...data,groups:[],stale:false};
   if(!Number.isFinite(data.updatedAt)||data.updatedAt>now+60000)throw Error('Некорректное время обновления.');
+  if(data.groups.length&&!data.groups.some(g=>Number.isSafeInteger(g?.id)&&g.id>0&&typeof g.name==='string'&&g.collectorFeed===true))throw Error('В ленте нет данных сообществ.');
   const age=Math.max(0,now-data.updatedAt),stale=age>6*3600000,degraded=age>3600000;
   const maxAge=stale?3600000:degraded?6*3600000:3600000;
   const seen=new Set();
   const verified=stale?[]:data.groups.filter(g=>{
+    if(!g||typeof g!=='object'||!Number.isSafeInteger(g.id)||g.id<=0||typeof g.name!=='string')return false;
     const a=g.observation?.appearance;
     if(seen.has(g.id)||g.collectorFeed!==true||!isLeadFitGroup(g)||g.available!==true||
        !hasCandidateInterval(g)||!Number.isFinite(a.from)||!Number.isFinite(a.to)||a.from>a.to||a.to>now||
@@ -68,7 +72,7 @@ export function feedOutcome(data,count=data.groups.length){
   return {kind:delayed?'warning':'ready',title:delayed?'Обновление задержано':data.groups.length?'Лента обновлена':'В общей ленте пока нет кандидатов',message:`${countLabel}${count}. Всего в общей ленте: ${data.groups.length}. Последняя успешная проверка: ${new Date(data.updatedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК.`+(delayed?' Показан последний рабочий снимок; GitHub Actions продолжит обновление автоматически.':'')+(data.observation?` Проверено ID: ${data.observation.checked}; доступны: ${data.observation.usable}; заглушки: ${data.observation.deleted}.`:'')+' Дата регистрации не подтверждена.',setup:false};
 }
 export function coverageText(data){
-  const c=data.coverage;if(!c)return 'Полная статистика охвата появится после следующего запуска сборщика.';
+  const c=data.coverage;if(!c?.counts||!c.periods?.['1h']||!c.periods?.['1-3h'])return 'Полная статистика охвата появится после следующего запуска сборщика.';
   const n=c.counts;
   return `Охват последнего прохода: ${c.checkedThisPass} ID (${c.scanStart}–${c.scanEnd}). Это часть VK, не все новые сообщества. `+
     (c.secondLook?'Повторная проверка ближайших ID — '+c.secondLook.checked+'. Стали доступны — '+c.secondLook.transitions+'. Повторно проверено профилей — '+(c.requalified||0)+'. '+(c.secondLook.interrupted?'Дополнительная проверка прервалась. ':''):'')+
@@ -79,60 +83,80 @@ export function coverageText(data){
     (c.retentionDropped?`Удалено из истории из-за ограничения хранения: ${c.retentionDropped}. `:'')+
     'Количество карточек не равно числу созданных в VK групп. Интервал наблюдения не подтверждает регистрацию.';
 }
-export const LIVE_FEED_URL='https://raw.githubusercontent.com/German22Fed/vk-leads/main/dist/community-feed.json';
-export function liveFeedResolver({fetchImpl=fetch,clock=Date.now}={}){
-  let checkedAt=-Infinity,resolved=LIVE_FEED_URL;
-  return async()=>{
-    if(clock()-checkedAt<180000)return resolved;
-    checkedAt=clock();
-    try{
-      const res=await fetchImpl('https://api.github.com/repos/German22Fed/vk-leads/git/ref/heads/main?refresh='+clock(),{cache:'no-store',signal:AbortSignal.timeout(5000)});
-      if(!res.ok)throw Error('Head unavailable');
-      const data=await res.json(),sha=data.object?.sha;
-      if(data.ref!=='refs/heads/main'||!/^([a-f0-9]{40})$/.test(sha||''))throw Error('Invalid head');
-      resolved=LIVE_FEED_URL.replace('/main/',`/${sha}/`);
-    }catch{resolved=LIVE_FEED_URL;}
-    return resolved;
-  };
-}
 export async function newestFeed({urls,fetchImpl,now,timeoutMs}){
-  const results=await Promise.allSettled(urls.map(async url=>{
-    const endpoint=new URL(url);endpoint.searchParams.set('refresh',String(now));
-    const res=await fetchImpl(endpoint,{cache:'no-store',signal:AbortSignal.timeout(timeoutMs)});
-    if(!res.ok)throw Error(res.status===404?'Лента ещё не опубликована. Проверьте запуск сборщика.':'Не удалось загрузить ленту. Повторите попытку.');
-    let raw;try{raw=await res.json();}catch{throw Error('Сервер вернул некорректную ленту. Откройте журнал сборщика.');}
-    validateFeed(raw,now);
-    return {...raw,feedSource:String(url)};
-  }));
-  const feeds=results.filter(r=>r.status==='fulfilled').map(r=>r.value).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
-  if(!feeds.length)throw results.find(r=>r.status==='rejected').reason;
-  return feeds[0];
+ const results=await Promise.allSettled(urls.map(url=>fetchCheckpoint({url,now,fetchImpl,timeoutMs,validate:validateFeed})));
+ const feeds=results.filter(r=>r.status==='fulfilled').map(r=>r.value).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+ if(!feeds.length)throw results.find(r=>r.status==='rejected').reason;
+ return feeds[0];
 }
-export function createFeedLoader({fetchImpl=fetch,onData,onState,clock=Date.now,url=LIVE_FEED_URL,fallbackUrls=String(url)===LIVE_FEED_URL?[new URL('./community-feed.json',import.meta.url)]:[],timeoutMs=15000}){
-  let pending=null,lastRaw=null;const known=new Set();let addedTotal=0;
-  const resolveLive=String(url)===LIVE_FEED_URL?liveFeedResolver({fetchImpl,clock}):async()=>url;
-  return ()=>{
-    if(pending)return pending;
-    onState({kind:'loading',title:'Проверяем ленту…',message:'Загружаем последнюю проверку сборщика и применяем выбранный период.'});
-    pending=Promise.resolve().then(async()=>{
-      try{
-        const source=String(url)===LIVE_FEED_URL?await resolveLive():url;
-        const raw=await newestFeed({urls:[source,...fallbackUrls],fetchImpl,now:clock(),timeoutMs});
-        const hadSnapshot=!!lastRaw;
-        const older=lastRaw&&raw.updatedAt<lastRaw.updatedAt;
-        const data=validateFeed(older?lastRaw:raw,clock());
-        const changed=!!lastRaw&&data.updatedAt>lastRaw.updatedAt;
-        const added=changed?data.groups.filter(g=>!known.has(g.id)).length:0;
-        addedTotal+=added;data.groups.forEach(g=>known.add(g.id));
-        if(!older)lastRaw=raw;
-        data.refresh={checkedAt:clock(),added,addedTotal,firstLoad:!hadSnapshot,snapshotChanged:changed,olderSnapshotIgnored:!!older};
-        const count=onData(data);
-        const result=feedOutcome(data,count);if(result.kind==='ready'&&hadSnapshot){result.title=added?'Получены новые карточки':changed?'Сборщик обновил проверку':'Новых данных от сборщика пока нет';result.message=(changed?'Новый серверный снимок. Дополнительных карточек в общей ленте: '+added+'. ':'Снимок не изменился. Кнопка загружает опубликованную ленту; сервер проверяет VK по расписанию. ')+result.message;}onState(result);return result;
-      }catch(e){const result={kind:'error',title:'Не удалось обновить подбор',message:e.name==='TimeoutError'||e.name==='AbortError'?'Сервер не ответил за 15 секунд. Нажмите «Обновить подходящие сообщества» ещё раз.':e instanceof TypeError?'Нет соединения с лентой. Проверьте интернет и повторите попытку.':e.message,setup:true};onState(result);return result;}
-      finally{pending=null;}
-    });
-    return pending;
-  };
+
+export function createFeedLoader({fetchImpl=fetch,onData,onState,clock=Date.now,url=LIVE_FEED_URL,
+ fallbackUrls=String(url)===LIVE_FEED_URL?[new URL('./community-feed.json',import.meta.url)]:[],
+ timeoutMs=String(url)===LIVE_FEED_URL?32000:15000,cache=String(url)===LIVE_FEED_URL?cachedCheckpoint:null,hedgeMs}){
+ let pending=null,lastRaw=null,addedTotal=0;
+ const known=new Set(),hosted=String(url)===LIVE_FEED_URL;
+ const resolveLive=liveFeedResolver({fetchImpl,clock});
+ function renderSnapshot(incoming,recovery=false){
+   const hadSnapshot=!!lastRaw;
+   const older=!!lastRaw&&(!incoming?.updatedAt||incoming.updatedAt<lastRaw.updatedAt);
+   const raw=older?lastRaw:incoming;
+   const data=validateFeed(raw,clock());
+   const changed=!!lastRaw&&data.updatedAt>lastRaw.updatedAt;
+   const added=changed?data.groups.filter(g=>!known.has(g.id)).length:0;
+   data.refresh={checkedAt:clock(),added,addedTotal:addedTotal+added,firstLoad:!hadSnapshot,snapshotChanged:changed,olderSnapshotIgnored:older,recovered:recovery};
+   const count=onData(data);
+   addedTotal+=added;data.groups.forEach(g=>known.add(g.id));
+   if(!older&&data.status==='ok'&&!data.stale){
+     lastRaw=raw;
+     if(!recovery&&cache&&(changed||!hadSnapshot))void Promise.resolve().then(()=>cache(raw)).catch(()=>{});
+   }
+   const result=feedOutcome(data,count);
+   if((recovery||older)&&!data.stale){
+     result.kind='warning';result.setup=false;
+     result.title='Показана последняя сохранённая подборка';
+     result.message='Свежая проверка пока недоступна. Повторим автоматически. '+result.message;
+   }else if(result.kind==='ready'&&hadSnapshot){
+     result.title=added?'Получены новые карточки':changed?'Сборщик обновил проверку':'Новых данных от сборщика пока нет';
+     result.message=(changed?'Новых карточек в общей ленте — '+added+'. ':'Снимок не изменился. ')+result.message;
+   }
+   return result;
+ }
+ return ()=>{
+  if(pending)return pending;
+  onState({kind:'loading',title:'Проверяем ленту…',message:'Загружаем последнюю проверку сборщика и применяем выбранный период.'});
+  pending=Promise.resolve().then(async()=>{
+    try{
+      const task=hosted?hostedCheckpoint({resolveLive,pages:fallbackUrls,fetchImpl,clock,timeoutMs,hedgeMs,previous:lastRaw,validate:validateFeed})
+        :newestFeed({urls:[url,...fallbackUrls],fetchImpl,now:clock(),timeoutMs});
+      if(!lastRaw&&cache){
+        // Handle rejection even if a slow disk read is still in progress.
+        task.catch(()=>{});
+        try{
+          const saved=await cache();
+          if(saved?.status==='ok'&&clock()-saved.updatedAt<=6*3600000&&saved.updatedAt<=clock()){
+            renderSnapshot(saved,true);
+            onState({kind:'loading',title:'Обновляем сохранённую подборку…',message:'Проверяем, появились ли новые карточки.'});
+          }
+        }catch{}
+      }
+      const raw=await task;
+      const result=renderSnapshot(raw);
+      onState(result);return result;
+    }catch(e){
+      if(lastRaw){
+        try{
+          const result=renderSnapshot(lastRaw,true);
+          onState(result);return result;
+        }catch{}
+      }
+      const message=timedOut(e)?'Загрузка не завершилась за '+Math.ceil(timeoutMs/1000)+' секунд.':
+        e instanceof TypeError?'Не удалось связаться с источниками.':'Не удалось получить целый файл с данными.';
+      const result={kind:'error',title:'Лента временно недоступна',message:message+' Повторим автоматически через минуту. Можно обновить вручную.',setup:false};
+      onState(result);return result;
+    }finally{pending=null;}
+  });
+  return pending;
+ };
 }
 export function startFeedRefresh(refresh,{doc=document,win=window,every=setInterval,cancel=clearInterval,clock=Date.now}={}){
   let last=-Infinity;
@@ -157,6 +181,7 @@ export function initHostedFeed(onUpdate,_seed,options){
   syncPeriodButtons(document.getElementById('period').value);
   const refresh=createFeedLoader({onData:data=>{
     document.getElementById('cloudRefreshInfo').textContent=`Лента проверена: ${new Date(data.refresh.checkedAt).toLocaleTimeString('ru-RU',{timeZone:'Europe/Moscow'})} МСК. Новых карточек за эту сессию: ${data.refresh.addedTotal}. Автообновление — каждую минуту.`+(data.refresh.olderSnapshotIgnored?' Сервер вернул старый снимок; сохранена более свежая лента.':'');
+    if(data.refresh.recovered)document.getElementById('cloudRefreshInfo').textContent='Лента сохранена '+new Date(data.updatedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})+' МСК. Следующая попытка через минуту.';
     document.getElementById('cloudCoverage').textContent=coverageText(data);
     onUpdate({connected:false,groups:data.groups,hosted:true,updatedAt:data.updatedAt,degraded:data.degraded});
     // Period counts are rendered by the app with personal statuses and filters.
