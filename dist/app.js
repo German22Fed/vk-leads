@@ -146,13 +146,17 @@ function renderHourlyOptions(all,f,now){
  };
 }
 function modal(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;if(!$('modal').open)$('modal').showModal();}
+function teamTrack(kind,gid){
+ if(mode==='live')window.dispatchEvent(new CustomEvent('leads-action',{detail:{kind,gid}}));
+}
 function deleteLocalData(){
+ window.dispatchEvent(new Event('leads-clear'));
   ['radar.live','radar.settings','radar.template','radar.leadState'].forEach(key=>localStorage.removeItem(key));
   const user=Number(new URLSearchParams(location.search).get('vk_user_id'))||'browser';
   try{indexedDB.deleteDatabase('radar-monitor-'+user);indexedDB.deleteDatabase(SNAPSHOT_DB);}catch{}
   for(const id of Object.keys(progressState))delete progressState[id];live=[];settings={};template=DEFAULT_TEMPLATE;mode='live';freshSessionIds=new Set();persist();render();toast('Локальные данные удалены с этого устройства.');
 }
-function legalModal(){modal('Документы и поддержка',`<h3>Политика конфиденциальности</h3><p>VK Leads обрабатывает только открытые данные сообществ, которые возвращает VK API: название, ссылка, описание, число подписчиков, публикации и доступность сообщений. Токен авторизации VK хранится только в памяти текущей сессии и не записывается в экспорт.</p><p>Карточки, фильтры и шаблон сообщения сохраняются локально в браузере. Данные не продаются и не используются для автоматической рассылки. Постоянный сборщик публикует открытые данные сообществ и историю наблюдения в публичном репозитории GitHub и общей ленте. Сервисный ключ владельца хранится в GitHub Secrets; он не передаётся посетителям сайта. Для восстановления при обрыве связи на устройстве сохраняется последняя публичная подборка. Личные статусы и шаблон остаются в браузере. Удаление локальных данных не удаляет публичную базу и историю Git; по этому вопросу обратитесь в поддержку.</p><h3>Пользовательское соглашение</h3><p>Письмо адресуется одному выбранному сообществу. «Отправить сразу» передаёт полный шаблон в VK по одному нажатию при наличии разрешения. В режиме «Письмо без чата» требуется подтверждение VK. Массовой и фоновой отправки нет. Вы обязуетесь соблюдать правила VK, уважать отказ от контакта, не отправлять массовые или повторяющиеся предложения и проверять содержание сообщения перед открытием диалога.</p><p>Время «впервые найдено» означает момент обнаружения в вашей локальной базе и не подтверждает дату создания сообщества.</p><h3>Поддержка</h3><p><a class="link" href="https://github.com/German22Fed/vk-leads/issues" target="_blank" rel="noopener noreferrer">Сообщить об ошибке или запросить помощь на GitHub ↗</a></p><p class="modalnote">Для удаления локальных карточек, фильтров и истории нажмите кнопку ниже. Выход из VK также удаляет токен из памяти после перезагрузки.</p><button class="secondary" id="deleteLocalData">Удалить локальные данные</button>`);$('deleteLocalData').onclick=()=>{if(confirm('Удалить карточки, фильтры и историю с этого устройства?'))deleteLocalData();};}
+function legalModal(){modal('Документы и поддержка',`<h3>Политика конфиденциальности</h3><p>VK Leads обрабатывает открытые данные сообществ, которые возвращает VK API: название, ссылка, описание, число подписчиков, публикации и доступность сообщений. Токен авторизации VK хранится только в памяти текущей сессии и не записывается в экспорт.</p><p>Карточки, фильтры и шаблон сообщения сохраняются локально в браузере. Данные не продаются и не используются для автоматической рассылки. Постоянный сборщик публикует открытые данные сообществ и историю наблюдения в публичном репозитории GitHub и общей ленте. Сервисный ключ владельца хранится в GitHub Secrets; он не передаётся посетителям сайта. Для восстановления при обрыве связи на устройстве сохраняется последняя публичная подборка. Раздел «Команда» хранит локальный журнал за 30 дней по московскому времени. В журнале фиксируются входы, действия, время, ID сообществ и статусы. При выборе экспорта в зашифрованный отчёт также входят идентификатор установки, тип устройства и подписанные параметры запуска VK с вашим ID. Передавайте файл только руководителю. После импорта руководитель видит статистику и журнал. Тексты писем и переписка в отчёт не входят. Для удаления импортированных записей обратитесь к руководителю. Удаление локальных данных не удаляет публичную базу и историю Git; по этому вопросу обратитесь в поддержку.</p><h3>Пользовательское соглашение</h3><p>Письмо адресуется одному выбранному сообществу. «Отправить сразу» передаёт полный шаблон в VK по одному нажатию при наличии разрешения. В режиме «Письмо без чата» требуется подтверждение VK. Массовой и фоновой отправки нет. Вы обязуетесь соблюдать правила VK, уважать отказ от контакта, не отправлять массовые или повторяющиеся предложения и проверять содержание сообщения перед открытием диалога.</p><p>Время «впервые найдено» означает момент обнаружения в вашей локальной базе и не подтверждает дату создания сообщества.</p><h3>Поддержка</h3><p><a class="link" href="https://github.com/German22Fed/vk-leads/issues" target="_blank" rel="noopener noreferrer">Сообщить об ошибке или запросить помощь на GitHub ↗</a></p><p class="modalnote">Для удаления локальных карточек, фильтров и истории нажмите кнопку ниже. Выход из VK также удаляет токен из памяти после перезагрузки.</p><button class="secondary" id="deleteLocalData">Удалить локальные данные</button>`);$('deleteLocalData').onclick=()=>{if(confirm('Удалить карточки, фильтры и историю с этого устройства?'))deleteLocalData();};}
 for(const [id,step] of [['prevPage',-1],['nextPage',1]])$(id).onclick=()=>{currentPage+=step;render();$('cards').scrollIntoView({block:'start',behavior:'instant'});};
 $('closeModal').onclick=()=>$('modal').close();
 document.querySelectorAll('#legalNav,#legalBtn').forEach(el=>el.onclick=legalModal);
@@ -236,6 +240,7 @@ function startDraft(event,link,g){
  // Preserve the click's default navigation. Neither an API request nor
  // a clipboard promise should delay the opening of the selected dialog.
  link.href=dialogUrl(g,text);
+ if(typeof teamTrack==='function')teamTrack('draft',g.id);
  void copyPreparedText(text,{
   bridge:auth.bridge,clipboard:navigator.clipboard,
   legacyCopy:value=>{
@@ -272,7 +277,7 @@ async function runQuickLetter(g,button){
  lastCardsHTML='';
  if(outcome==='sent'){
    if(!live.some(x=>x.id===g.id))live.push({...g,available:false});
-   setStatus(g,'sent');
+   setStatus(g,'sent','api');
  }else render();
  const labels={
   sent:'VK подтвердил отправку. Карточка перенесена в «В работе».',
@@ -290,9 +295,9 @@ $('cards').onclick=e=>{const b=e.target.closest('[data-action]');if(!b)return;co
  if(b.dataset.action==='draft'){startDraft(e,b,g);return;}
  if(b.dataset.action==='quick'){if(e.isTrusted&&!b.disabled)void runQuickLetter(g,b);return;}
  if(quick.pending&&['message','sent','hide'].includes(b.dataset.action)){toast('Дождитесь ответа VK.');return;}
- if(b.dataset.action==='save'){g.saved=!g.saved;g.statusUpdatedAt=Date.now();persist();render();return;}
+ if(b.dataset.action==='save'){g.saved=!g.saved;if(g.saved)teamTrack('saved',g.id);g.statusUpdatedAt=Date.now();persist();render();return;}
  if(b.dataset.action==='sent'){setStatus(g,'sent');toast('Отмечено как отправленное. Карточка находится в «В работе».');return;}
- if(b.dataset.action==='hide'){g.status='hidden';g.statusUpdatedAt=Date.now();persist();render();toast('Убрано из ленты. Вернуть можно в разделе «В работе».');return;}
+ if(b.dataset.action==='hide'){teamTrack('hidden',g.id);g.status='hidden';g.statusUpdatedAt=Date.now();persist();render();toast('Убрано из ленты. Вернуть можно в разделе «В работе».');return;}
  if(b.dataset.action==='message'&&messagePending){toast('Дождитесь завершения открытия диалога.');return;}
  if(b.dataset.action==='message'){
   compose(g);
@@ -419,9 +424,10 @@ function openConversationNow(g,text){
  return opened;
 }
 
-function setStatus(g,status){
+function setStatus(g,status,source='manual'){
  if(!Object.hasOwn(statuses,status))return;
  const current=live.find(row=>row.id===g.id)||g;
+ if(typeof teamTrack==='function'&&!g.demo&&(current.status!==status||source==='api'))teamTrack(status==='sent'?source:status==='new'?'reset':status,g.id);
  const patch={status,seen:status!=='new',statusUpdatedAt:Date.now()};
  if(status==='new')patch.contactTier=null;
  else if(!current.contactTier&&['sent','replied','interested','client'].includes(status))patch.contactTier=score(current).focus?'focus':'other';
@@ -441,6 +447,7 @@ function compose(g){
  $('copyDraft').onclick=()=>void copyDraftText();
  $('draft').oninput=()=>{const href=dialogUrl(g,$('draft').value);$('draftLink').href=href;$('prepareMessage').href=href;$('openDialog').href=dialogUrl(g,'');$('copyStatus').textContent='Текст изменён. Скопируйте письмо заново.';};
  if(!insideVk)for(const id of ['openDialog','prepareMessage','draftLink'])$(id).onclick=()=>{void copyDraftText();};
+ if(typeof teamTrack==='function'&&!g.demo)for(const id of ['openDialog','prepareMessage','draftLink'])$(id).addEventListener('click',()=>teamTrack('draft',g.id));
  $('leadStatus').onchange=e=>setStatus(g,e.target.value);
 }
 function details(g){const s=score(g);modal(g.name,`<p>${esc(g.description||g.category)}</p><p>Впервые найдено: <b>${date(g.firstSeen)}</b><br>Дата создания: <b>${creationTimestamp(g,mode==='demo')!==null?date(creationTimestamp(g,mode==='demo'))+(g.demo?' (вымышленная)':''):'не подтверждена'}</b><br>Источник: ${esc(g.source)}${g.latestPost?`<br>Последняя доступная публикация: ${date(g.latestPost*1000)}`:''}</p>${g.observation?`<div class="modalnote">Проверок ID: ${g.observation.checks}. Не вернулся в ответе: ${g.observation.missingChecks} раз.${g.observation.appearance?.kind==='frontier_candidate'?'<br>Метод: ID выше предыдущей границы; переход из заглушки/пропуска в доступную группу. Это не доказательство времени регистрации.':''}<br>Результат: ${esc({baseline:'Исходная база, возраст неизвестен',candidate_today:'Кандидат за сегодня; создание не подтверждено',candidate_other_day:'Кандидат вне сегодняшнего интервала',frontier_today:'Кандидат по росту ID; дата создания не подтверждена',frontier_other_day:'Кандидат по росту ID вне сегодняшнего интервала',older:'Есть публикация до интервала появления — группа старше'}[g.observation.verdict])}${['candidate','frontier_candidate'].includes(g.observation.appearance?.kind)?'<br>Интервал: '+date(g.observation.appearance.from)+' — '+date(g.observation.appearance.to):''}${g.observation.oldestObservedPost?'<br>Самая ранняя найденная публикация: '+date(g.observation.oldestObservedPost):''}${g.observation.wallError?'<br>Стена: '+esc(g.observation.wallError):''}</div>`:''}<h3>Почему приоритет ${s.value} из 100</h3><ul>${s.reasons.map(r=>`<li>${esc(r)}</li>`).join('')||'<li>Недостаточно признаков — оцените сообщество вручную.</li>'}</ul><p>Наличие аватарки и обложки не говорит о качестве дизайна или готовности купить услугу.</p><div class="modalrow"><button id="detailCompose" class="primary">Подготовить предложение</button>${!g.demo?`<a class="secondary" target="_blank" rel="noopener noreferrer" href="https://vk.ru/club${g.id}">Посмотреть в ВК ↗</a>`:''}</div>`);$('detailCompose').onclick=()=>compose(g);}

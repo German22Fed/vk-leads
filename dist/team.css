@@ -1,0 +1,25 @@
+#teamOpen,.team button,.team a.tprimary{font:600 14px/1.35 system-ui;color:#3348bb;background:#edf1ff;border:0;border-radius:10px;padding:10px 14px;cursor:pointer;min-height:40px}
+.team button[hidden]{display:none}
+#teamDialog{width:min(840px,95vw);max-width:95vw;max-height:88vh;overscroll-behavior:contain}
+.team{font:14px/1.5 system-ui;color:#1c2a43;background:white;padding:22px;border-radius:20px;box-sizing:border-box}
+.team h2,.team h3{margin:0;line-height:1.2;font-weight:700;color:#152446}
+.team h2{font-size:23px}.team h3{font-size:17px;margin:22px 0 10px}
+.team p{margin:10px 0 14px;color:#52637d;font-size:14px;line-height:1.5}
+.team a{color:#344aba;text-decoration:underline;text-underline-offset:3px}
+.team .thead,.team .tbar,#teamFile{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.team .thead{justify-content:space-between}.team .thead button{font-size:20px;padding:6px 12px}
+.team .tbar button{flex:1;padding:8px;white-space:nowrap}
+.team button[aria-pressed=true],.team button.tprimary,.team a.tprimary{color:white;background:#354fce;text-decoration:none;box-sizing:border-box}
+.team .tnote{background:#f5f7fb;padding:12px 14px;border-radius:12px;font-size:13px}
+.team .tmetrics{display:grid;grid-template-columns:repeat(6,1fr);margin:14px 0 0;gap:8px}
+.team .tmetrics div{background:#f4f6fd;padding:12px;border-radius:12px;color:#52637d;font-size:12px}
+.team .tmetrics div:nth-child(3){background:#def7ee;color:#08634b}
+.team .tmetrics strong{display:block;color:#17294d;font-size:25px;font-weight:700;font-variant-numeric:tabular-nums}
+.team .tscroll{overflow:auto;max-height:330px;border:1px solid #e4e9f4;border-radius:12px}
+.team table{border-collapse:collapse;white-space:nowrap;width:100%;font-size:13px;text-align:left}
+.team td,.team th{padding:10px 12px;border-bottom:1px solid #e8ecf5}
+.team th{position:sticky;top:0;background:#f6f8fc;color:#52637d;text-align:left}
+.team select,.team input{box-sizing:border-box;width:100%;border:1px solid #d5deef;border-radius:9px;padding:12px;font:inherit;background:white;margin:8px 0}
+.team label{display:block;font-weight:600;margin:12px 0}
+.team button:disabled{opacity:.6}
+@media(max-width:750px){.team .tmetrics{grid-template-columns:repeat(3,1fr)}.team .tmetrics div{padding:9px}.team,#teamDialog{padding:15px}.team .tbar button{font-size:13px;padding:7px 4px}#teamOpen{font-size:12px;padding:6px 10px;min-height:34px}.headerRight .user{display:none}}
