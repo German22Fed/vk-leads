@@ -77,5 +77,13 @@ export function recorder(win,clock=Date.now){
    return new File([JSON.stringify(encrypted)],'vk-leads-'+new Date(clock()+10800000).toISOString().slice(0,10)+'-'+device.slice(0,6)+'.vkl',{type:'application/octet-stream'});
  }
  prune();
- return {record,visit,events,label,exportFile,clear:()=>{prune(true);device=randomId();put("device",device);},account,signed:!!launch,get durable(){return durable;}};
+ async function packet(rows){
+   const at=clock();
+   if(!launch||!Number(launch.get('vk_ts'))||at-Number(launch.get('vk_ts'))*1000>DAY/2)throw Error('expired');
+   const compact=rows.map(({eid,at,gid,kind})=>[eid,at,gid,kind]);
+   const value=JSON.stringify(await sealReport({device,label,launch:launch.toString(),events:compact,at}));
+   if(value.length>3850)throw Error('large');
+   return value;
+ }
+ return {record,visit,events,label,exportFile,packet,get device(){return device},get,put,clear:()=>{prune(true);device=randomId();put("device",device);},account,signed:!!launch,get durable(){return durable;}};
 }
