@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {showPreparedMessage,prepareConversation} from '../dist/message-flow.js';
-import {DEFAULT_TEMPLATE} from '../dist/core.js';
+import {DEFAULT_TEMPLATE,migratePortfolio} from '../dist/core.js';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
@@ -41,8 +41,11 @@ test('Native message box receives the complete GRM Studio letter and the communi
   assert.equal(payload.message,DEFAULT_TEMPLATE);
   assert.match(payload.message,/GRM Studio/);
   assert.deepEqual(payload.message.match(/https:\/\/vk\.ru\/\S+/g),[
-    'https://vk.ru/club240234680','https://vk.ru/club239999236',
-    'https://vk.ru/remonthomee','https://vk.ru/club239566795'
+    'https://vk.ru/club244382038',
+    'https://vk.ru/club244359981',
+    'https://vk.ru/club244244514',
+    'https://vk.ru/club240234680',
+    'https://vk.ru/club239999236'
   ]);
 });
 test('Unsupported client does not attempt an API send or a native message', async () => {
@@ -163,3 +166,18 @@ test('Desktop VK unsupported route stays in the Mini App', async () => {
   assert.equal(navigated, '');
 });
 
+test('Saved GRM portfolios get three new examples once, preserving custom text and the two retained links',()=>{
+ const links=ids=>ids.map(id=>'https://vk.ru/'+id);
+ const first=links(['club244382038','club244359981','club244244514']);
+ const old=links(['club240234680','club239999236','remonthomee','club239566795']);
+ const early=links(['talanteliay_saratov','desertschita','grm_studio','club231701229','club238903472']);
+ for(const [prior,keep] of [[old,old.slice(0,2)],[early,early.slice(-2)]])for(const sep of ['\n','\r\n\r\n']){
+  const offer=entries=>'Мой текст\n'+entries.join(sep)+'\n\nДо встречи!';
+  const result=migratePortfolio(offer(prior));
+  assert.equal(result,offer([...first,...keep]));
+  assert.equal(migratePortfolio(result),result);
+  const own=offer([...prior,'https://vk.ru/other']);
+  assert.equal(migratePortfolio(own),own);
+ }
+ assert.equal(migratePortfolio(DEFAULT_TEMPLATE),DEFAULT_TEMPLATE);
+});

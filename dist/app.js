@@ -8,7 +8,7 @@ import {initCollector,collectorRequest} from './collector-ui.js?v=11.57';
 import {SNAPSHOT_DB} from './feed-transport.js?v=11.57';
 import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.57';
 const hostedFeed=location.hostname==='german22fed.github.io';
-import {migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,hourlyOptions,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.57';
+import {migratePortfolio,migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,hourlyOptions,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.59.1';
 import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.57';
 const CONFIGURED_APP_ID=54829568;
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -35,6 +35,11 @@ const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fa
 function write(key,data){try{localStorage.setItem(key,JSON.stringify(data));return true;}catch{toast('Не удалось сохранить данные в браузере. Сделайте экспорт базы.');return false;}}
 let settings=read('radar.settings',{}), template=read('radar.template',DEFAULT_TEMPLATE);
 if(typeof template!=='string'||!template.trim())template=DEFAULT_TEMPLATE;
+if(!read('radar.portfolio.20261224',false)){
+ const updated=migratePortfolio(template);
+ if(updated===template||write('radar.template',updated))write('radar.portfolio.20261224',true);
+ template=updated;
+}
 if(read('radar.template.version','')!=='grm-studio-1500-v2'){template=migrateOfferPrice(template);write('radar.template',template);write('radar.template.version','grm-studio-1500-v2');}
 const isVerifiedGroup=g=>isLeadFitGroup(g)&&Number.isFinite(g?.verifiedAt);
 const isFreshLead=g=>isVerifiedGroup(g)&&Number.isFinite(g?.members)&&g.members<=10000;

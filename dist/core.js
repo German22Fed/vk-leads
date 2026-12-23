@@ -2,7 +2,21 @@ import {priority,sortProspects} from './lead-priority.js?v=11.57';
 import {uniqueLeads} from './lead-identity.js';
 import {ownedPhotoDate,olderEvidence,startingBusiness,intervalInside} from './freshness.js?v=11.57';
 import {isAdultGroup, inspectContent} from './vk-data.js?v=11.57';
-export const DEFAULT_TEMPLATE="Здравствуйте!\n\nМеня зовут Герман, я профессиональный дизайнер и руководитель команды GRM Studio.\n\nПредлагаю профессиональное оформление вашего сообщества ВКонтакте, которое поможет выделиться среди конкурентов, повысить доверие клиентов и сделать ваш бизнес более привлекательным.\n\nЧто входит в оформление:\n• Разработка стильной обложки и аватара\n• Создание единого фирменного стиля\n• Дизайн кнопок меню и виджетов\n• Оформление карточек товаров и услуг\n• Разработка визуальных элементов сообщества\n\nСтоимость оформления — всего 1 500 ₽!\n\nСделаю ваше сообщество стильным, современным и привлекательным для потенциальных клиентов.\n\nПримеры моих работ:\nhttps://vk.ru/club240234680\nhttps://vk.ru/club239999236\nhttps://vk.ru/remonthomee\nhttps://vk.ru/club239566795\n\nХотели бы обновить оформление вашего сообщества? Буду рад сотрудничеству!\n\nОПЛАТА ТОЛЬКО ПОСЛЕ ПОЛНОГО ВЫПОЛНЕНИЯ РАБОТЫ!";
+export const DEFAULT_TEMPLATE="Здравствуйте!\n\nМеня зовут Герман, я профессиональный дизайнер и руководитель команды GRM Studio.\n\nПредлагаю профессиональное оформление вашего сообщества ВКонтакте, которое поможет выделиться среди конкурентов, повысить доверие клиентов и сделать ваш бизнес более привлекательным.\n\nЧто входит в оформление:\n• Разработка стильной обложки и аватара\n• Создание единого фирменного стиля\n• Дизайн кнопок меню и виджетов\n• Оформление карточек товаров и услуг\n• Разработка визуальных элементов сообщества\n\nСтоимость оформления — всего 1 500 ₽!\n\nСделаю ваше сообщество стильным, современным и привлекательным для потенциальных клиентов.\n\nПримеры моих работ:\nhttps://vk.ru/club244382038\nhttps://vk.ru/club244359981\nhttps://vk.ru/club244244514\nhttps://vk.ru/club240234680\nhttps://vk.ru/club239999236\n\nХотели бы обновить оформление вашего сообщества? Буду рад сотрудничеству!\n\nОПЛАТА ТОЛЬКО ПОСЛЕ ПОЛНОГО ВЫПОЛНЕНИЯ РАБОТЫ!";
+// Only migrate the known GRM portfolio blocks, preserving custom text and formatting.
+const previousPortfolios = [
+ ['club240234680','club239999236','remonthomee','club239566795'],
+ ['talanteliay_saratov','desertschita','grm_studio','club231701229','club238903472']
+];
+export function migratePortfolio(text){
+ const current=DEFAULT_TEMPLATE.match(/https:\/\/vk\.ru\/[\w.]+/g);
+ return text.replace(/^(?:[ \t]*https:\/\/vk\.(?:ru|com)\/[\w.]+\/?[ \t]*)(?:\r?\n(?:[ \t]*\r?\n)*[ \t]*https:\/\/vk\.(?:ru|com)\/[\w.]+\/?[ \t]*){3,}(?=\r?$)/gm,block=>{
+  const slugs=Array.from(block.matchAll(/https:\/\/vk\.(?:ru|com)\/([\w.]+)/gi),m=>m[1]);
+  if(!previousPortfolios.some(old=>old.length===slugs.length&&old.every((v,i)=>slugs[i]===v)))return block;
+  const sep=block.match(/\r?\n(?:[ \t]*\r?\n)*/)[0];
+  return (slugs.length===5?[...current.slice(0,3),...slugs.slice(-2).map(id=>'https://vk.ru/'+id)]:current).join(sep);
+ });
+}
 // Migrate the stored offer without erasing the user's wording or links.
 export function migrateOfferPrice(text) {
  return (typeof text==='string'&&text.trim()?text:DEFAULT_TEMPLATE)
