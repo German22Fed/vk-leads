@@ -1,4 +1,5 @@
-import {offerFlags} from './lead-priority.js?v=11.57';
+import {businessProfile} from './business-profile.js?v=11.60';
+import {offerFlags} from './lead-priority.js?v=11.60';
 export const cleanGroupName = row => typeof row?.name === 'string' ? row.name.trim() : '';
 export const hasGroupName = row => cleanGroupName(row).length > 0;
 
@@ -178,6 +179,7 @@ function businessNoise(name, description='') {
  return leadNoise.some(term=>!exceptions.has(term)&&noiseMatches(name,term));
 }
 function disqualifyingContext(row) {
+ if(businessProfile(row).hardNoise)return true;
  const name=normalizeContent(cleanGroupName(row)),description=normalizeContent(row.description||'');
  const category=normalizeContent(row.category||row.activity).trim();
  // Sparse new profiles should still have business context.
@@ -255,6 +257,7 @@ export const isLeadFitName = row => {
   const hits = leadMarkers.filter(term => term==='центр'
     ? /(?:^|[^\p{L}\p{N}])центр(?:а|ы|ов)?(?=$|[^\p{L}\p{N}])/u.test(name)
     : markerMatches(name, term));
+  if(businessProfile(row).more)return true;
   if (!hits.length) return false;
   if(hits.every(term=>weakMarkers.has(term))&&!concreteWeak.test(name)&&!commercialOffer(name+' '+normalizeContent(row.description)))return false;
   const genericOnly = hits.every(term => ['агентство','студия','центр','сервис','услуг','мастерская','мастер','компани'].includes(term));
@@ -280,7 +283,7 @@ export function businessDescriptionMatch(row){
     const identifies=/^(?:[^\p{L}]{0,8})(?:(?:мы|я)\s*[-—–]?\s*|наша\s+)?(?:автошкола|агентство недвижимости|мастерская (?:по ремонту|мебели|авторских)|студия (?:красоты|маникюра|педикюра|массажа|танца|вокала)|салон (?:красоты|мебели|цветов)|автосервис|кондитерская|ателье по пошиву|магазин (?:одежды|цветов|обуви|мебели)|груминг-салон|доставка (?:еды|суши|цветов))(?=$|[^\p{L}])/u.test(description);
     const craft=/(?:ручной работы|ручная работа|изготавливаю|создаю|произвожу|сошью|свяжу)/u.test(description)&&/(?:игрушк|сумк|свечи|украшени|мебел|аксессуар|издели[яй]|пряник|мыло|подушк)/u.test(description);
     const jobs=description.match(/(?:ремонт (?:ходовой|мотор|подвеск|двигател|тормозн|автомобил|телефон|ноутбук|квартир|стиральн)|замена (?:масл|жидкост|технических|колодок)|укладка плитки|монтаж (?:электр|ок[он]|двер|отоплен))/gu);
-    if(identifies||craft||new Set(jobs).size>=2)return true;
+    if(identifies||craft||new Set(jobs).size>=2||businessProfile(row).more)return true;
     // Look for what the proprietor actually offers, not requests for suppliers.
     const direct=description.slice(0,600);
     if(!/(?:ищу|ищем|требуется|нужен|нужна|нужно найти|посоветуйте|мечтаю|планирую открыть|закрыл[аи]? |хочу открыть|как открыть|ваканси|предлагаю работу|есть ли у вас)/u.test(direct)){
@@ -304,7 +307,7 @@ export function businessDescriptionMatch(row){
 export function possibleBrand(row){
  if(!row)return false;
  const category=normalizeContent(row.category||row.activity).trim();
- if(!/^(?:other services|другие услуги|transportation|home and garden|business|товары для дома|транспорт|products and stores|professional services|beauty and health|cooking and food|real estate|arts and crafts|fashion and style|товары и магазины|красота и здоровье|профессиональные услуги|кулинария и еда|недвижимость|мода и стиль|рукоделие)$/u.test(category))return false;
+ if(!businessProfile(row).trade&&!/^(?:other services|другие услуги|transportation|home and garden|business|товары для дома|транспорт|products and stores|professional services|beauty and health|cooking and food|real estate|arts and crafts|fashion and style|товары и магазины|красота и здоровье|профессиональные услуги|кулинария и еда|недвижимость|мода и стиль|рукоделие)$/u.test(category))return false;
  if(!isClientFitGroup(row)||isAdultGroup(row)||row.is_closed||disqualifyingContext(row))return false;
  const name=normalizeContent(cleanGroupName(row)),desc=normalizeContent(row.description||'');
  if(excludedLeadName(name)||genericLeadNames.has(name)||businessNoise(name,desc)||name.length>90||
@@ -315,7 +318,9 @@ export function possibleBrand(row){
 function brandMatch(row){
  if(!possibleBrand(row))return false;
  const f=offerFlags(row.description),w=row.businessPosts;
- return f.request||((f.orders||f.booking)&&(f.contact||f.price||f.launch))||
+ const realService=w?.latest&&w.services&&(w.price||w.contact||w.orders||w.booking&&w.version===2);
+ const hasSale=w?.latest&&(w.orders||w.booking&&w.version===2)&&(f.services||f.launch||businessProfile(row).direct);
+ return !!realService||!!hasSale||f.request||((f.orders||f.booking)&&(f.contact||f.price||f.launch))||
    !!(w?.latest&&(w.request||((w.booking&&w.version===2||w.orders)&&(w.contact||w.price||w.launch||f.price||f.contact))));
 }
 const leadCache=new WeakMap();

@@ -1,7 +1,7 @@
-import {priority,sortProspects} from './lead-priority.js?v=11.57';
+import {priority,sortProspects} from './lead-priority.js?v=11.60';
 import {uniqueLeads} from './lead-identity.js';
-import {ownedPhotoDate,olderEvidence,startingBusiness,intervalInside} from './freshness.js?v=11.57';
-import {isAdultGroup, inspectContent} from './vk-data.js?v=11.57';
+import {ownedPhotoDate,olderEvidence,startingBusiness,intervalInside} from './freshness.js?v=11.60';
+import {isAdultGroup, inspectContent} from './vk-data.js?v=11.60';
 export const DEFAULT_TEMPLATE="Здравствуйте!\n\nМеня зовут Герман, я профессиональный дизайнер и руководитель команды GRM Studio.\n\nПредлагаю профессиональное оформление вашего сообщества ВКонтакте, которое поможет выделиться среди конкурентов, повысить доверие клиентов и сделать ваш бизнес более привлекательным.\n\nЧто входит в оформление:\n• Разработка стильной обложки и аватара\n• Создание единого фирменного стиля\n• Дизайн кнопок меню и виджетов\n• Оформление карточек товаров и услуг\n• Разработка визуальных элементов сообщества\n\nСтоимость оформления — всего 1 500 ₽!\n\nСделаю ваше сообщество стильным, современным и привлекательным для потенциальных клиентов.\n\nПримеры моих работ:\nhttps://vk.ru/club244382038\nhttps://vk.ru/club244359981\nhttps://vk.ru/club244244514\nhttps://vk.ru/club240234680\nhttps://vk.ru/club239999236\n\nХотели бы обновить оформление вашего сообщества? Буду рад сотрудничеству!\n\nОПЛАТА ТОЛЬКО ПОСЛЕ ПОЛНОГО ВЫПОЛНЕНИЯ РАБОТЫ!";
 // Only migrate the known GRM portfolio blocks, preserving custom text and formatting.
 const previousPortfolios = [
@@ -72,6 +72,7 @@ export function filterGroups(groups,f,now=Date.now()){
  if(f.query&&![g.name,g.city,g.category,g.description].some(s=>String(s||'').toLowerCase().replace(/ё/g,'е').includes(f.query.toLowerCase().replace(/ё/g,'е'))))return false;
  if(f.dateBasis==='appeared'){const a=g.observation?.appearance;if(!hasCandidateInterval(g)||!intervalInside(a,window)||g.available!==true)return false;}
  if(f.dateBasis!=='id'&&(f.period||f.dateBasis==='created')){const at=timestamp(g);if(!window||!Number.isFinite(at)||at<window.from||at>window.to)return false;}
+ if(f.view==='discover'&&f.businessOnly&&!priority(g,now).business)return false;
  if(f.view==='discover'&&f.focusOnly&&!priority(g,now).focus)return false;
  return true;
  });
@@ -90,7 +91,7 @@ export function hourlyOptions(groups,f,now=Date.now()){
  const choices=[];
  for(const [key,label] of [
    ['noAvatar','остальные по вашему запросу'],['needsDesign','с аватаром и обложкой'],['startingOnly','свыше 10 постов или 150 подписчиков'],
-   ['focusOnly','без приоритета'],['exact','без условия «2–3 поста и оформление»']
+   ['businessOnly','нужно проверить вручную'],['focusOnly','без приоритета'],['exact','без условия «2–3 поста и оформление»']
  ]){
    if(!f[key]||(key==='needsDesign'&&f.exact))continue;
    const extra=filterGroups(recent,{...f,[key]:false,noSort:true},now).length-list.length;

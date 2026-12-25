@@ -1,3 +1,4 @@
+import {businessProfile} from '../dist/business-profile.js';
 import {possibleBrand} from '../dist/vk-data.js';
 import {FRESHNESS_VERSION} from '../dist/freshness.js';
 import {Collector, publicRecord, verdict, recordBatch} from '../dist/collector-engine.js';
@@ -104,7 +105,7 @@ export async function rescanFrontier(state,api,clock=Date.now){
   }
   return stats;
 }
-export function qualificationQueue(records,now,limit=1500){
+export function qualificationQueue(records,now,limit=2400){
   const queues=[[],[],[]],last=r=>r.qualificationCheckedAt||r.group.verifiedAt||0;
   for(const r of Object.values(records)){
     if(!candidate(r)||r.frontierWithdrawn||!r.group||r.appearance.from<now-DAY||r.appearance.to>now||
@@ -166,7 +167,7 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
   }
   const secondLook=await rescanFrontier(engine.state,api,clock);
   const candidates=selectRechecks(engine.state.records,clock());
-  const extras=brandChecks(engine.state.records,clock(),Math.min(72,RECHECK_LIMIT-candidates.length));
+  const extras=brandChecks(engine.state.records,clock(),Math.min(96,RECHECK_LIMIT-candidates.length),24);
   candidates.push(...extras);
   if(candidates.length){
     for(let offset=0;offset<candidates.length;offset+=99){
@@ -240,7 +241,11 @@ export async function refreshArtwork(records,api,clock=Date.now){
   }
   return stats;
 }
-export function brandChecks(records,now,limit=72){
+function brandEvidence(r){
+  const profile=businessProfile(r.group);
+  return Number(profile.commercial)+Number(profile.direct)+Number(!!profile.trade);
+}
+export function brandChecks(records,now,limit=72,sparseLimit=12){
   if(limit<=0)return [];
   const candidates=Object.values(records).filter(r=>r.group&&r.available&&candidate(r)&&!r.frontierWithdrawn&&
     r.appearance.from>=now-DAY&&r.appearance.to<=now&&(r.group.avatar===true||r.group.description?.trim().length>=35||
@@ -248,13 +253,14 @@ export function brandChecks(records,now,limit=72){
     Number.isFinite(r.group.members)&&r.group.members<=500&&verdict(r,now)!=='older'&&
     (!r.brandCheckedAt||r.brandCheckedAt<now-(r.appearance.from>=now-HOUR?15*60000:r.appearance.from>=now-3*HOUR?30*60000:2*HOUR))&&!isLeadFitGroup(r.group)&&possibleBrand(r.group))
    .sort((a,b)=>Number(b.appearance.from>=now-3*HOUR)-Number(a.appearance.from>=now-3*HOUR)||
+     Number(!!a.brandCheckedAt)-Number(!!b.brandCheckedAt)||brandEvidence(b)-brandEvidence(a)||
      (a.brandCheckedAt||0)-(b.brandCheckedAt||0)||b.appearance.to-a.appearance.to);
   // Explore a small sample of sparse brand-like profiles. They must still pass
   // the existing business post, safety, and freshness tests to be published.
   const picked=[];let sparse=0;
   for(const r of candidates){
     if(r.group.avatar===false&&(r.group.description?.trim().length||0)<35){
-      if(sparse>=12)continue;
+      if(sparse>=sparseLimit)continue;
       sparse++;
     }
     picked.push(r);

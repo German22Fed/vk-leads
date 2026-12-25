@@ -1,4 +1,4 @@
-import {shortIntro,responseStats} from './lead-priority.js?v=11.57';
+import {shortIntro,responseStats,resultsByTrade} from './lead-priority.js?v=11.60';
 import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.57';
 import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.57';
 import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.57';
@@ -6,10 +6,10 @@ import {makeQuickAction,messageMode,quickEligible} from './quick-send.js?v=11.57
 import {getBridge} from './vk-start.js?v=11.57';
 import {initCollector,collectorRequest} from './collector-ui.js?v=11.57';
 import {SNAPSHOT_DB} from './feed-transport.js?v=11.57';
-import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.57';
+import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.60';
 const hostedFeed=location.hostname==='german22fed.github.io';
-import {migratePortfolio,migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,hourlyOptions,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.59.1';
-import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.57';
+import {migratePortfolio,migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,hourlyOptions,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.60';
+import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.60';
 const CONFIGURED_APP_ID=54829568;
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeImage=s=>{try{return new URL(s).protocol==='https:'?esc(s):'';}catch{return '';}};
@@ -61,19 +61,21 @@ const groups=()=>mode==='demo'?demo:hostedFeed&&view==='discover'?
 const persist=()=>{if(mode==='demo')return;reconcileProgress(progressState,read('radar.leadState',{}));rememberProgress(progressState,live);if(write('radar.leadState',progressState))write('radar.live',personalArchive(live));};
 window.addEventListener('storage',event=>{if(event.key!=='radar.leadState')return;reconcileProgress(progressState,read('radar.leadState',{}));rememberProgress(progressState,live);render();});
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),5000);}
-function filters(){return {view,noAvatar:view==='discover'&&$('noAvatar').checked,focusOnly:view==='discover'&&$('focusOnly').checked,groupNames:$('groupNames').checked,query:$('filterQuery').value.trim(),onlyNew:$('onlyNew').checked,needsDesign:$('needsDesign').checked,startingOnly:$('startingOnly').checked,exact:$('exact').checked,canMessage:$('canMessage').checked,period:$('period').value,dateBasis:$('dateBasis').value,minHours:$('minHours').value,maxHours:$('maxHours').value,allowDemo:mode==='demo',sort:$('sort').value};}
+function filters(){return {view,businessOnly:view==='discover'&&$('businessOnly').checked,noAvatar:view==='discover'&&$('noAvatar').checked,focusOnly:view==='discover'&&$('focusOnly').checked,groupNames:$('groupNames').checked,query:$('filterQuery').value.trim(),onlyNew:$('onlyNew').checked,needsDesign:$('needsDesign').checked,startingOnly:$('startingOnly').checked,exact:$('exact').checked,canMessage:$('canMessage').checked,period:$('period').value,dateBasis:$('dateBasis').value,minHours:$('minHours').value,maxHours:$('maxHours').value,allowDemo:mode==='demo',sort:$('sort').value};}
 const statuses={new:'Не обработано',opened:'Диалог открыт',sent:'Предложение отправлено',replied:'Ответили',interested:'Есть интерес',client:'Клиент',hidden:'Не подходит'};
 function outcomes(rows){
  const stats=responseStats(rows);
+ const byTrade=resultsByTrade(rows);
+ const summary=byTrade.length?'<details><summary>Результаты по направлениям</summary>'+byTrade.map(s=>'<div><strong>'+esc(s.trade)+'</strong> · написали '+s.sent+' · ответили '+s.replied+' · клиенты '+s.clients+'</div>').join('')+'</details>':'';
  return '<b>Результаты по вашим отметкам</b>'+['focus','other'].map(key=>{
    const s=stats[key],pct=s.sent?' · '+Math.round(s.answers*100/s.sent)+'% ответов':'';
    return '<div><strong>'+(key==='focus'?'В первую очередь':'Остальные')+'</strong> · написали '+s.sent+' · ответили '+s.answers+' · есть интерес '+s.interest+' · клиенты '+s.clients+pct+'</div>';
- }).join('')+'<small>Только новые отметки на этом устройстве. Клиенты входят в число заинтересованных и ответивших. Открытие чата не считается отправкой.</small>';
+ }).join('')+summary+'<small>Только новые отметки на этом устройстве. Клиенты входят в число заинтересованных и ответивших. Открытие чата не считается отправкой.</small>';
 }
 function priorityPanel(g,s){
  const bare=g.avatar===false&&s.tier==='early';
  const label={request:'Возможный запрос на дизайн',focus:'В первую очередь',review:'Проверить вручную',early:bare?'На старте':'Мало данных',closed:'Сообщения закрыты'}[s.tier];
- const tags=bare?'Аватарка не загружена'+(g.posts===0?' · Нет публикаций':''):s.tier==='early'?'Пока мало признаков работающего бизнеса':s.reasons.slice(0,2).map(esc).join(' · ')||'Недостаточно данных';
+ const tags=bare&&s.trade?esc(s.trade)+' · Пока нет аватара':bare?'Аватарка не загружена'+(g.posts===0?' · Нет публикаций':''):s.tier==='early'?'Пока мало признаков работающего бизнеса':s.reasons.slice(0,2).map(esc).join(' · ')||'Недостаточно данных';
  const stage=view==='pipeline'?'<select class="statusselect stage" aria-label="Статус работы с сообществом">'+Object.entries(statuses).map(([v,t])=>'<option value="'+v+'" '+(v===g.status?'selected':'')+'>'+t+'</option>').join('')+'</select>':'';
  return '<div class="priority '+(s.focus?'isFocus':'isReview')+'">'+label+'<b>'+(bare?'Нужна проверка':s.value+' / 100')+'</b></div><div class="evidence">'+tags+'</div><p class="reason">'+esc(s.suggestion)+(s.focus?' · '+esc(s.angle):'')+'</p>'+stage;
 }
@@ -81,6 +83,7 @@ function render(){
  const viewport={x:window.scrollX,y:window.scrollY,focusId:document.activeElement?.id||''};
  const renderTime=Date.now(), all=groups();
  const discover=view==='discover',known=all.some(g=>g.canMessage===true);
+ $('businessControl').style.display=discover?'':'none';
  $('focusControl').hidden=!discover;
  $('noAvatarControl').hidden=!discover;
  $('canMessage').disabled=!known;
@@ -93,7 +96,7 @@ function render(){
  $('leadInsights').hidden=view!=='pipeline';
  if(view==='pipeline')$('leadInsights').innerHTML=outcomes(live);
  if(hostedFeed)$('feedStatus').textContent=discover
-  ?(f.noAvatar?'Только группы без аватарки по последней проверке VK.':f.sort==='launch'&&f.dateBasis==='appeared'&&!f.exact&&!f.focusOnly?'Сначала группы за последние 3 часа без аватарки. В каждом периоде выше те, у кого нет и обложки.':f.focusOnly?'Показаны только приоритетные проекты. Снимите флажок, чтобы вернуть всю подборку.':'Выше проекты с признаками продаж и пробелами в оформлении. Баллы нужны для сортировки и не означают вероятность ответа.')
+  ?(f.noAvatar?'Только группы без аватарки по последней проверке VK.':f.sort==='launch'&&f.dateBasis==='appeared'&&!f.exact&&!f.focusOnly?'Сначала группы за последние 3 часа без аватарки. В каждом периоде выше те, у кого нет и обложки.':f.focusOnly?'Показаны только приоритетные проекты. Снимите флажок, чтобы вернуть всю подборку.':f.businessOnly?'Сначала те, кто принимает заказы или ведёт запись. Снимите «Бизнес и услуги», чтобы проверить остальные группы.': 'Выше проекты с признаками продаж и пробелами в оформлении. Баллы нужны для сортировки и не означают вероятность ответа.')
   :view==='pipeline'?'Меняйте статус на карточке после ответа. Результаты сохраняются на этом устройстве.':'Ваши сохранённые сообщества.';
  const criteria=JSON.stringify({...f,freshFilter});if(criteria!==pageCriteria){currentPage=1;pageCriteria=criteria;}
  const page=pageSlice(list,currentPage);currentPage=page.page;visibleIds=new Set(page.rows.map(g=>g.id));
@@ -180,9 +183,9 @@ function selectPeriod(period){
  document.querySelectorAll('.nav[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
  $('mainContent').hidden=false;$('templateView').hidden=true;render();
 }
-function reset(){if(view!=='discover'){$('startingOnly').checked=false;$('needsDesign').checked=false;}for(const id of ['onlyNew','exact','canMessage','focusOnly','noAvatar'])$(id).checked=false;$('filterQuery').value='';$('groupNames').checked=view==='discover';freshFilter=false;render();}
+function reset(){if(view!=='discover'){$('startingOnly').checked=false;$('needsDesign').checked=false;}for(const id of ['onlyNew','exact','canMessage','focusOnly','businessOnly','noAvatar'])$(id).checked=false;$('filterQuery').value='';$('groupNames').checked=view==='discover';freshFilter=false;render();}
 let inputRenderTimer;
-for(const id of ['filterQuery','period','sort','onlyNew','startingOnly','canMessage','groupNames','dateBasis','minHours','maxHours']){const input=['filterQuery','minHours','maxHours'].includes(id);$(id).addEventListener(input?'input':'change',input?()=>{clearTimeout(inputRenderTimer);inputRenderTimer=setTimeout(render,140);}:render);}
+for(const id of ['filterQuery','period','sort','businessOnly','onlyNew','startingOnly','canMessage','groupNames','dateBasis','minHours','maxHours']){const input=['filterQuery','minHours','maxHours'].includes(id);$(id).addEventListener(input?'input':'change',input?()=>{clearTimeout(inputRenderTimer);inputRenderTimer=setTimeout(render,140);}:render);}
 // Period controls only choose a criterion. The explicit update button performs the request.
 document.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>selectPeriod(b.dataset.period));
 $('dateBasis').addEventListener('change',()=>{freshFilter=false;snapshotMode=false;render();});
@@ -191,7 +194,7 @@ $('noAvatar').addEventListener('change',()=>{if($('noAvatar').checked)$('exact')
 $('exact').addEventListener('change',()=>{if($('exact').checked){$('noAvatar').checked=false;$('needsDesign').checked=false;$('focusOnly').checked=false;}render();});
 $('needsDesign').addEventListener('change',()=>{if($('needsDesign').checked)$('exact').checked=false;render();});
 $('resetFilters').onclick=reset;$('emptyReset').onclick=reset;
-const selectionFields=['period','dateBasis','sort','filterQuery','minHours','maxHours','onlyNew','focusOnly','noAvatar','groupNames','needsDesign','startingOnly','exact','canMessage'];
+const selectionFields=['period','dateBasis','sort','filterQuery','minHours','maxHours','onlyNew','businessOnly','focusOnly','noAvatar','groupNames','needsDesign','startingOnly','exact','canMessage'];
 let lastSelection;
 function rememberSelection(){
  lastSelection=selectionFields.map(id=>{const el=$(id),key=el.type==='checkbox'?'checked':'value';return [id,key,el[key]];});
