@@ -76,3 +76,20 @@
 .card .tag.missingAvatar{color:#08634f;background:#dff7ef;font-weight:650}
 .card .emptyAvatar{outline:1px dashed #82b8ac;outline-offset:-5px;color:#186e5f;background:#effaf7;font:20px/1 system-ui}
 @media(max-width:600px){.filterbar #sort{flex:1 0 100%;font-size:13px;min-height:40px}}
+
+.personalInfo:not([hidden]){display:grid;gap:4px;padding:12px 15px;margin:0 0 16px;background:#edf4ff;border-left:3px solid #3266e8;border-radius:4px 12px 12px 4px;color:#213e79;font-size:13px;line-height:1.5}
+.personalInfo span{color:#41577b}
+.matchedNiche{color:#2256b6;background:#edf4ff;font-size:12px;font-weight:600;line-height:1.4;padding:7px 10px;border-radius:8px;overflow-wrap:anywhere;margin:10px 0}
+.leadInsights summary{cursor:pointer;font-weight:600;color:#1b50bb;padding:6px 0}
+.nicheStats>div{max-width:100%;overflow:auto}
+.nicheStats table{border-collapse:collapse;width:100%;background:#fff;font-variant-numeric:tabular-nums}
+.nicheStats th,.nicheStats td{text-align:center;border-bottom:1px solid #dee7fb;padding:8px 10px}
+.nicheStats th:first-child{text-align:left}
+.nicheStats td small{margin:0;color:#526682}
+.nicheStats .lift{color:#17734d;white-space:nowrap}
+.nicheStats p{font-size:12px;line-height:1.5;margin:9px 0}
+@media(max-width:600px){
+ .nicheStats table{font-size:12px}
+ .nicheStats th,.nicheStats td{padding:6px}
+ .nicheStats th:first-child{min-width:100px;position:sticky;left:0;background:#fff}
+}

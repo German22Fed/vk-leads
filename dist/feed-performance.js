@@ -1,3 +1,4 @@
+import {outcomeFields} from './personal-fit.js?v=11.61';
 import {leadIdentity,uniqueLeads} from './lead-identity.js';
 export const PAGE_SIZE = 36;
 export function reconcileProgress(target,incoming) {
@@ -20,10 +21,12 @@ export function rememberProgress(progress, rows) {
     if(!Number.isSafeInteger(g.id))continue;
     const saved=progress[g.id];
     if(saved&&(saved.statusUpdatedAt||0)>(g.statusUpdatedAt||0)){
-      Object.assign(g,{seen:!!saved.seen,saved:!!saved.saved,status:saved.status,statusUpdatedAt:saved.statusUpdatedAt,contactTier:saved.contactTier});continue;
+      Object.assign(g,{seen:!!saved.seen,saved:!!saved.saved,status:saved.status,statusUpdatedAt:saved.statusUpdatedAt,contactTier:saved.contactTier});
+      if(!saved.niche)Object.assign(saved,outcomeFields(g,saved));
+      continue;
     }
     if(g.seen || g.saved || (g.status && g.status!=='new') || progress[g.id])
-      progress[g.id]={seen:!!g.seen,saved:!!g.saved,status:g.status||'new',statusUpdatedAt:g.statusUpdatedAt||0,firstSeen:g.firstSeen,identity:leadIdentity(g),contactTier:g.contactTier};
+      progress[g.id]={seen:!!g.seen,saved:!!g.saved,status:g.status||'new',statusUpdatedAt:g.statusUpdatedAt||0,firstSeen:g.firstSeen,identity:leadIdentity(g),contactTier:g.contactTier,...outcomeFields(g,saved)};
   }
   flagHandledDuplicates(progress,rows);
   return progress;
