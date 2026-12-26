@@ -1,4 +1,5 @@
-import {createHistory} from './contact-history.js?v=11.62';
+import {createAnalytics} from './analytics.js?v=11.63';
+import {createHistory} from './contact-history.js?v=11.63';
 import {learnNiches,personalize} from './personal-fit.js?v=11.62';
 import {shortIntro,responseStats,resultsByTrade} from './lead-priority.js?v=11.60';
 import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.62';
@@ -66,6 +67,7 @@ function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clea
 function filters(){return {view,businessOnly:view==='discover'&&$('businessOnly').checked,noAvatar:view==='discover'&&$('noAvatar').checked,focusOnly:view==='discover'&&$('focusOnly').checked,groupNames:$('groupNames').checked,query:$('filterQuery').value.trim(),onlyNew:$('onlyNew').checked,needsDesign:$('needsDesign').checked,startingOnly:$('startingOnly').checked,exact:$('exact').checked,canMessage:$('canMessage').checked,period:$('period').value,dateBasis:$('dateBasis').value,minHours:$('minHours').value,maxHours:$('maxHours').value,allowDemo:mode==='demo',sort:$('sort').value};}
 const statuses={new:'Не обработано',opened:'Диалог открыт',sent:'Предложение отправлено',replied:'Ответили',declined:'Отказ',interested:'Есть интерес',client:'Клиент',hidden:'Не подходит'};
 const contactHistory=createHistory(window,read,write,()=>live,progressState,esc,setStatus);
+const personalReport=createAnalytics(window,contactHistory,read,esc);
 function nicheStats(model){
  const pct=(n,total)=>total?Math.round(100*n/total)+'%':'—';
  const rows=model.stats.map(b=>'<tr><th scope="row">'+esc(b.name)+(b.boost?' <span class="lift">↑ выше</span>':'')+'</th><td>'+b.sent+'</td><td>'+b.replies+' <small>'+pct(b.replies,b.sample)+'</small></td><td>'+b.declined+'</td><td>'+b.interest+'</td><td>'+b.clients+' <small>'+pct(b.clients,b.sample)+'</small></td></tr>').join('');
@@ -105,9 +107,12 @@ function priorityPanel(g,s,match,insight){
  return reason+'<div class="priority '+(s.focus?'isFocus':'isReview')+'">'+label+'<b>'+(bare?'Нужна проверка':s.value+' / 100')+'</b></div><div class="evidence">'+tags+(hint?'<br><b>'+esc(hint)+'</b>':'')+'</div><p class="reason">'+esc(s.suggestion)+(s.focus?' · '+esc(s.angle):'')+'</p>'+stage;
 }
 function render(){
- const historyOpen=view==='history';
+ const historyOpen=view==='history',analyticsOpen=view==='analytics';
+ $('analyticsView').hidden=!analyticsOpen;
+ $('analyticsView').parentElement.classList.toggle('showAnalytics',analyticsOpen);
  $('historyView').hidden=!historyOpen;
  $('historyView').parentElement.classList.toggle('showHistory',historyOpen);
+ if(analyticsOpen){personalReport.draw();return;}
  if(historyOpen){contactHistory.draw();return;}
  const viewport={x:window.scrollX,y:window.scrollY,focusId:document.activeElement?.id||''};
  const renderTime=Date.now(), all=groups();

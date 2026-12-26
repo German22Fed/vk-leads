@@ -1,3 +1,5 @@
+import {nicheOf} from './analytics.js?v=11.63';
+import {nicheFor} from './personal-fit.js?v=11.62';
 import {launchParams} from './team-recorder.js?v=11.59';
 import {DAY,dayStart} from './team-stats.js?v=11.58';
 const contacts=['sent','replied','interested','client','declined'];
@@ -33,7 +35,7 @@ export function selectHistory(book,query='',days=0,stage='',now=Date.now()){
  const from=days?dayStart(now)-(days-1)*DAY:0;
  const q=query.toLowerCase().trim().replace(/^((https?:\/\/)?(m\.)?vk\.(ru|com)\/)?(?:club|public)(?=\d)/,'');
  return Object.values(book).filter(x=>valid(x?.id)&&Object.hasOwn(labels,x.status)&&
-   (!stage||x.status===stage)&&(!days||x.at>=from&&x.at<=now)&&
+   (!stage||x.status===stage||stage==='answers'&&['replied','interested','client','declined'].includes(x.status)||stage==='engaged'&&['interested','client'].includes(x.status))&&(!days||x.at>=from&&x.at<=now)&&
    (!q||text(x.name).toLowerCase().includes(q)||String(x.id).includes(q)))
    .sort((a,b)=>b.at-a.at||b.id-a.id);
 }
@@ -54,17 +56,29 @@ export function createHistory(win,read,write,getRows,progress,esc,change){
   book=recover(events,getRows(),progress,scope==='local');
   if(Object.keys(book).length)write(key,book);
  }
+ let niche='';
+ const tag=el('historyNiche');
+ tag.onclick=()=>{niche='';page=1;draw();};
+ function openReport(days,stage,filter){
+  niche=filter;page=1;
+  el('historyDays').value=days;el('historyStage').value=stage;el('historyQuery').value='';
+  win.document.querySelector('[data-view="history"]').click();
+  win.scrollTo({top:0,behavior:'instant'});
+ }
  function record(g,source){
   if(g.demo||!valid(g.id))return;
+  const firstNiche=book[g.id]?.niche||nicheFor(g);
   const via=source==='desktop'?'desktop':source==='api'?'api':g.status==='sent'?'manual':'result';
   note(book,g.id,g.declined?'declined':g.status,g.statusUpdatedAt,g,via);
+  if(book[g.id])book[g.id].niche=firstNiche;
   write(key,book);
  }
  const options=selected=>Object.entries(labels).map(([v,label])=>'<option value="'+v+'" '+(v===selected?'selected':'')+'>'+label+'</option>').join('');
  el('historyStage').insertAdjacentHTML('beforeend',options(''));
  const size=25;
  function draw(){
-  const rows=selectHistory(book,el('historyQuery').value,Number(el('historyDays').value),el('historyStage').value);
+  const rows=selectHistory(book,el('historyQuery').value,Number(el('historyDays').value),el('historyStage').value).filter(x=>!niche||nicheOf(x)===niche);
+  tag.hidden=!niche;tag.textContent=niche+' ×';
   const pages=Math.max(1,Math.ceil(rows.length/size));
   page=Math.min(pages,Math.max(page,1));
   const ids=new Set(getRows().filter(g=>!g.demo).map(g=>g.id));
@@ -96,5 +110,5 @@ export function createHistory(win,read,write,getRows,progress,esc,change){
  };
  win.addEventListener('storage',e=>{if(e.key===key||e.key===null){book=read(key,{})||{};if(!root.hidden)draw();}});
  win.addEventListener('leads-clear',()=>{book={};try{win.localStorage.removeItem(key);}catch{}});
- return {record,draw};
+ return {record,draw,scope,openReport,entries:()=>selectHistory(book)};
 }
