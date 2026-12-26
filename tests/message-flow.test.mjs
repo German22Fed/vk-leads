@@ -44,8 +44,7 @@ test('Native message box receives the complete GRM Studio letter and the communi
     'https://vk.ru/club244382038',
     'https://vk.ru/club244359981',
     'https://vk.ru/club244244514',
-    'https://vk.ru/club240234680',
-    'https://vk.ru/club239999236'
+    'https://vk.ru/club244555165'
   ]);
 });
 test('Unsupported client does not attempt an API send or a native message', async () => {
@@ -166,15 +165,15 @@ test('Desktop VK unsupported route stays in the Mini App', async () => {
   assert.equal(navigated, '');
 });
 
-test('Saved GRM portfolios get three new examples once, preserving custom text and the two retained links',()=>{
+test('Saved GRM portfolios replace the two legacy examples with a single new link, preserving custom text',()=>{
  const links=ids=>ids.map(id=>'https://vk.ru/'+id);
  const first=links(['club244382038','club244359981','club244244514']);
  const old=links(['club240234680','club239999236','remonthomee','club239566795']);
  const early=links(['talanteliay_saratov','desertschita','grm_studio','club231701229','club238903472']);
- for(const [prior,keep] of [[old,old.slice(0,2)],[early,early.slice(-2)]])for(const sep of ['\n','\r\n\r\n']){
+ for(const prior of [old,early,[...first,...old.slice(0,2)],[...first,...early.slice(-2)]])for(const sep of ['\n','\r\n\r\n']){
   const offer=entries=>'Мой текст\n'+entries.join(sep)+'\n\nДо встречи!';
   const result=migratePortfolio(offer(prior));
-  assert.equal(result,offer([...first,...keep]));
+  assert.equal(result,offer([...first,'https://vk.ru/club244555165']));
   assert.equal(migratePortfolio(result),result);
   const own=offer([...prior,'https://vk.ru/other']);
   assert.equal(migratePortfolio(own),own);
