@@ -1,0 +1,23 @@
+main.showHistory>:not(#historyView):not(footer){display:none!important}
+#historyView{max-width:1080px;padding:clamp(16px,3vw,32px);margin:0 auto}
+#historyView h1{font-size:clamp(22px,3vw,30px);margin:0}
+#historyView p,#historyRows small{color:#596782;font-size:13px;line-height:1.55}
+.historyFilters,#historyRows article{display:grid;grid-template-columns:minmax(0,1fr) 190px 160px;gap:14px;align-items:center}
+.historyFilters{margin:22px 0 16px}
+.historyFilters label{font-size:12px;color:#495978;font-weight:650}
+#historyView input,#historyView select{font:inherit;font-weight:500;font-size:14px;display:block;width:100%;min-width:0;padding:10px;border:1px solid #d6deed;border-radius:10px;background:white;color:#1d2943;min-height:44px}
+.historyFilters :is(input,select){margin-top:5px}
+#historyTotals{background:#f0f3ff;border-radius:12px;padding:14px;color:#4039b3;font-size:14px;font-weight:700;white-space:pre-wrap;line-height:1.6}
+#historyRows article{padding:18px 0;border-bottom:1px solid var(--border)}
+#historyRows small,#historyRows strong{display:block;overflow-wrap:anywhere}
+#historyRows strong{margin-bottom:5px;font-size:16px}
+#historyRows a{justify-self:end;text-decoration:none}
+#historyPager:not([hidden]){display:flex;align-items:center;justify-content:center;gap:16px;padding:18px 0}
+#historyView .historyEmpty{padding:28px 12px;text-align:center;border:1px dashed #cfd7e6;border-radius:14px}
+@media(max-width:850px){
+ .historyFilters,#historyRows article{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+ .historyFilters label:first-child,#historyRows article>div{grid-column:1/-1}
+ #historyRows a{justify-self:stretch;text-align:center;padding:12px 4px;min-height:44px}
+ #historyView select{font-size:13px;padding:6px}
+ #historyView input{font-size:16px}
+}

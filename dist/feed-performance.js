@@ -1,4 +1,4 @@
-import {outcomeFields} from './personal-fit.js?v=11.61';
+import {outcomeFields} from './personal-fit.js?v=11.62';
 import {leadIdentity,uniqueLeads} from './lead-identity.js';
 export const PAGE_SIZE = 36;
 export function reconcileProgress(target,incoming) {
@@ -21,7 +21,7 @@ export function rememberProgress(progress, rows) {
     if(!Number.isSafeInteger(g.id))continue;
     const saved=progress[g.id];
     if(saved&&(saved.statusUpdatedAt||0)>(g.statusUpdatedAt||0)){
-      Object.assign(g,{seen:!!saved.seen,saved:!!saved.saved,status:saved.status,statusUpdatedAt:saved.statusUpdatedAt,contactTier:saved.contactTier});
+      Object.assign(g,{declined:!!saved.declined,seen:!!saved.seen,saved:!!saved.saved,status:saved.status,statusUpdatedAt:saved.statusUpdatedAt,contactTier:saved.contactTier});
       if(!saved.niche)Object.assign(saved,outcomeFields(g,saved));
       continue;
     }
@@ -53,7 +53,7 @@ export function mergeHostedSnapshot(existing,incoming,progress,now=Date.now()) {
   for(const g of uniqueLeads(incoming,{byIdOnly:true})){
     const previous=old.get(g.id),local=progress[g.id];
     kept.push({...g,firstSeen:local?.firstSeen??previous?.firstSeen??g.firstSeen??now,
-      seen:local?.seen??previous?.seen??false,saved:local?.saved??previous?.saved??false,
+      declined:!!local?.declined,seen:local?.seen??previous?.seen??false,saved:local?.saved??previous?.saved??false,
       status:local?.status??previous?.status??'new',statusUpdatedAt:local?.statusUpdatedAt??previous?.statusUpdatedAt??0,contactTier:local?local.contactTier:previous?.contactTier});
   }
   flagHandledDuplicates(progress,kept);

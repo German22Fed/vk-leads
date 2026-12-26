@@ -1,3 +1,4 @@
+import {clientSignals,learnSegments} from './client-model.js?v=11.62';
 import {businessProfile} from './business-profile.js?v=11.60';
 import {priority} from './lead-priority.js?v=11.60';
 
@@ -49,7 +50,7 @@ const DAY=86400000;
 // An explicit reset discards the previous outcome.
 export function outcomeFields(g,previous){
  if(!stages.has(g.status)||g.demo)return {};
- return {niche:previous?.niche||nicheFor(g),contactAt:previous?.contactAt||g.statusUpdatedAt||0};
+ return {segment:previous?.segment||clientSignals(g).segment,declined:!!(g.declined||g.desktopProof?.refused),niche:previous?.niche||nicheFor(g),contactAt:previous?.contactAt||g.statusUpdatedAt||0};
 }
 export function learnNiches(progress,now=Date.now()){
  const buckets=new Map();
@@ -57,16 +58,17 @@ export function learnNiches(progress,now=Date.now()){
  for(const [id,p] of Object.entries(progress)){
   if(!/^[1-9]\d*$/.test(id)||!stages.has(p?.status)||!p.niche||p.demo)continue;
   const name=p.niche;
-  if(!buckets.has(name))buckets.set(name,{name,sent:0,pending:0,replies:0,interest:0,clients:0,boost:0});
+  if(!buckets.has(name))buckets.set(name,{name,sent:0,pending:0,declined:0,replies:0,interest:0,clients:0,boost:0});
   const b=buckets.get(name);
   b.sent++;
   if(p.status==='sent'&&p.contactAt>now-DAY){b.pending++;waiting++;continue;}
   if(p.status!=='sent')b.replies++;
+  if(p.declined){b.declined++;continue;}
   if(p.status==='interested'||p.status==='client')b.interest++;
   if(p.status==='client')b.clients++;
  }
  // Mutually exclusive utility: reply 1, interest 2, order 6.
- const utility=b=>b.replies+b.interest+4*b.clients;
+ const utility=b=>b.replies-b.declined+b.interest+4*b.clients;
  for(const b of buckets.values()){
   b.sample=b.sent-b.pending;
   if(b.name==='Другие')continue;
@@ -76,24 +78,24 @@ export function learnNiches(progress,now=Date.now()){
  // allows learning when all recorded conversations are from a single niche.
  const baseline=(points+4)/(completed+16);
  for(const b of buckets.values()){
-  if(b.name==='Другие'||b.sample<3||(!b.clients&&b.replies<2))continue;
+  if(b.name==='Другие'||b.sample<3||(!b.clients&&b.replies-b.declined<2))continue;
   const lift=(utility(b)-b.sample*baseline)/(b.sample+8);
   b.boost=Math.max(0,Math.min(42,Math.round(85*lift)));
  }
  const stats=[...buckets.values()].sort((a,b)=>b.boost-a.boost||b.clients-a.clients||b.replies-a.replies||b.sent-a.sent);
- return {stats,waiting,completed,leaders:stats.filter(b=>b.boost>0),buckets};
+ return {segments:learnSegments(progress,now),stats,waiting,completed,leaders:stats.filter(b=>b.boost>0),buckets};
 }
 
 // The input has already passed time, design, safety and duplicate checks.
 // Never mix priority tiers or change the list of selected communities.
 export function personalize(ranked,model,now=Date.now()){
  const matches=new Map();
- if(!model.leaders.length)return {rows:ranked,matches};
+ const insights=new Map();
  const rows=[];
  let segment=[],last='';
  function flush(){
   if(!segment.length)return;
-  const original=segment.filter(x=>!x.bonus);
+  const original=segment.filter(x=>!x.bonus).sort((a,b)=>b.rank-a.rank);
   const preferred=segment.filter(x=>x.bonus).sort((a,b)=>b.rank-a.rank);
   let i=0,j=0;
   while(i<original.length||j<preferred.length){
@@ -109,8 +111,19 @@ export function personalize(ranked,model,now=Date.now()){
   const b=s.business&&model.buckets.get(nicheFor(g));
   const bonus=b?.boost||0;
   if(bonus)matches.set(g.id,b);
-  segment.push({g,rank:s.rank+bonus,bonus});
+  let extra=0;
+  if(s.business&&s.tier!=='closed'){
+   const signals=clientSignals(g,now);
+   const adjust=model.segments?.get(signals.segment)?.adjust||0;
+   extra=signals.score+adjust;
+   const note=adjust>0?'Хорошие результаты у похожих проектов':
+    signals.launch?'Упоминают открытие, ID появился недавно':
+    signals.started?'Свежий ID, есть предложение и не хватает оформления':
+    signals.reachable&&signals.active?'Открыты сообщения и есть свежие публикации':'';
+   if(note)insights.set(g.id,note);
+  }
+  segment.push({g,rank:s.rank+bonus+extra,bonus});
  }
  flush();
- return {rows,matches};
+ return {rows,matches,insights};
 }
