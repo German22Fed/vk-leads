@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const input=$('inviteCode'),button=$('gateSubmit'),note=$('gateNote');
 let token='',lastOK=0,checking=false,loaded=false;
 const desktop=location.protocol==='vkleads:';
-const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.67');
+const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.68');
 $('shareLabel').hidden=!launch||owner;
 $('openPanel').hidden=desktop||!!launch&&!owner;
 if(!launch){
@@ -22,12 +22,13 @@ if(!launch){
  $('gateInfo').hidden=true;$('accessInfo').hidden=true;$('openPanel').hidden=true;
  button.textContent='Повторить вход';
 }
+let preferStorage=false,enrolling=false;
 let waiting=false,attemptTimer,storageProof='',started=0;
 function waitingScreen(){
  waiting=true;
  if(!started)started=Date.now();
  if(!owner){
-  input.hidden=true;input.required=false;
+  input.value='';input.hidden=true;input.required=false;
   $('accessForm').querySelector('label').hidden=true;
  }
  $('gateHint').textContent=owner?'Входим с вашей страницы VK. Код не требуется.':'Привязываем приглашение к вашей странице VK.';
@@ -50,7 +51,7 @@ function waitingScreen(){
  }
 }
 function stopWaiting(){
- waiting=false;started=0;storageProof='';
+ waiting=false;started=0;storageProof='';enrolling=false;preferStorage=false;
  if(!owner){
   input.hidden=false;input.required=true;
   $('accessForm').querySelector('label').hidden=false;
@@ -96,16 +97,51 @@ function lock(){
  location.reload();
 }
 async function post(route,body,signal){
- const r=await fetch(api+route,{method:'POST',body:JSON.stringify(body),headers:{'content-type':'application/json'},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal});
+ const media=desktop?'application/json':'text/plain;charset=UTF-8';
+ const r=await fetch(api+route,{method:'POST',body:JSON.stringify(body),headers:{'content-type':media},credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal});
  if(route!=='/login'&&(r.status===401||r.status===403))lock();
  return r;
+}
+// Bound both the connection and response body on WebViews without AbortSignal.timeout.
+async function request(route,body,ms){
+ const ctrl=typeof AbortController==='function'?new AbortController():null;
+ let timer;
+ const task=async()=>{
+  const response=await post(route,body,ctrl?.signal);
+  let result;
+  try{result=await response.json();}catch{}
+  const status=response.ok&&route==='/login'&&!desktop?result?.loginStatus:response.status;
+  if(!result||!Number.isInteger(status)||status<200||status>599||
+    (route==='/login'&&status===200&&!/^[a-f0-9]{64}$/.test(result.token))){
+   throw Object.assign(Error(),{notice:'Сервер вернул неожиданный ответ (HTTP '+response.status+'). Обновите приложение в VK.'});
+  }
+  return {r:{status,ok:status===200},result};
+ };
+ if(!ctrl)return task();
+ try{
+  return await Promise.race([task(),new Promise((_,reject)=>{
+   timer=setTimeout(()=>{reject(Object.assign(Error(),{notice:'Сервер входа не ответил вовремя.'}));ctrl.abort();},ms);
+  })]);
+ }finally{clearTimeout(timer);}
+}
+async function submit(body){
+ for(let attempt=1;attempt<=3;attempt++){
+  try{
+   const out=await request('/login',body,12000);
+   if(out.r.status<500||attempt===3)return out;
+  }catch(e){
+   if(attempt===3)throw e;
+  }
+  note.textContent='Восстанавливаем связь… Попытка '+(attempt+1)+' из 3';
+  await new Promise(resolve=>setTimeout(resolve,attempt*850));
+ }
 }
 async function recheck(){
  if(!token||checking||document.hidden)return;
  checking=true;
  try{
-  const r=await post('/check',{token},AbortSignal.timeout(10000));
-  if(!r.ok||!(await r.json()).ok)throw Error();
+  const {r,result}=await request('/check',{token},10000);
+  if(!r.ok||!result.ok)throw Error();
   lastOK=Date.now();
   if(token&&loaded)document.body.classList.remove('locked');
  }catch{if(Date.now()-lastOK>65000)lock();}
@@ -114,15 +150,17 @@ async function recheck(){
 async function login(code){
  button.disabled=true;if(!waiting)note.textContent='Проверяем доступ…';
  try{
+  code=code.normalize('NFKC').replace(/[\s\u200b-\u200f\u2010-\u2015\u2212\ufeff-]/g,'');
+  if(code&&!/^[a-f0-9]{20}$/i.test(code)){
+   note.textContent='Проверьте код. Нужно 5 групп по 4 символа, цифры и латинские буквы A–F.';return;
+  }
+  if(code)enrolling=true;
   const data=launch?{launch:launch.toString(),code}:{local:true,device:device(),code};
-  // A saved signing key takes precedence, including after returning from setup.
-  const submit=async body=>{
-   const r=await post('/login',body,AbortSignal.timeout(16000));
-   return {r,result:await r.json()};
-  };
   if(note.style)note.style.color='';
-  let {r,result}=await submit(data);
+  // Once the server requests VK Storage, avoid a second trip on each poll.
+  let {r,result}=preferStorage?{r:{status:409}}:await submit(data);
   if(r.status===409&&launch&&!desktop){
+   preferStorage=!owner;
    if(!storageProof){
     note.textContent=owner?'Открываем рабочее пространство…':'Проверяем приглашение…';
     try{storageProof=await requestAccount(owner||!!code);}
@@ -131,7 +169,7 @@ async function login(code){
    if(!storageProof){note.textContent='';return;}
    const attempt=owner?{launch:data.launch,storageProof}:{...data,staffProof:storageProof};
    ({r,result}=await submit(attempt));
-   if(r.status===409)({r,result}=await submit(data));
+   if(r.status===409){preferStorage=false;({r,result}=await submit(data));}
    if(r.status===425){waitingScreen();return;}
    if(!r.ok)stopWaiting();
   }
@@ -147,8 +185,7 @@ async function login(code){
   storageProof='';started=0;waiting=false;if(attemptTimer)clearInterval(attemptTimer);
   token=result.token;lastOK=Date.now();input.value='';
   const invoke=async(route,body)=>{
-   const response=await post(route,{...body,token},AbortSignal.timeout(16000));
-   const out=await response.json();
+   const {r:response,result:out}=await request(route,{...body,token},16000);
    if(!response.ok)throw Object.assign(Error('request'),{notice:out.error});
    return out;
   };
@@ -157,14 +194,18 @@ async function login(code){
    activity:result.staff?body=>invoke('/activity',body):null,
    prefix:result.staff||launch?.get('vk_user_id')==='200001135035'?'staff.'+launch.get('vk_user_id')+'.':'',url:api+'/feed',cache:null,fallbackUrls:[],timeoutMs:24000,fetchImpl:(_,opts)=>post('/feed',{token},opts?.signal)};
   await team();
-  if(result.staff&&code&&$('shareStats').checked)window.dispatchEvent(new Event('leads-enrolled'));
-  await import('./app.js?v=11.67');
+  if(result.staff&&enrolling&&$('shareStats').checked)window.dispatchEvent(new Event('leads-enrolled'));
+  await import('./app.js?v=11.68');
   loaded=true;document.body.classList.remove('locked');
   window.addEventListener('pagehide',()=>{document.body.classList.add('locked');document.querySelectorAll('dialog[open]').forEach(d=>d.close());});
   window.addEventListener('pageshow',recheck);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(Date.now()-lastOK>65000)document.body.classList.add('locked');void recheck();}});
   setInterval(recheck,30000);
- }catch{note.textContent=token?'Не удалось загрузить приложение. Обновите страницу.':'Нет связи с сервером входа. Попробуйте ещё раз.';if(token)button.onclick=()=>location.reload();}
+ }catch(e){
+  if(token){note.textContent='Не удалось загрузить приложение. Обновите страницу.';button.onclick=()=>location.reload();return;}
+  const reason=e?.notice||'Телефон не смог подключиться к серверу входа.';
+  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':owner?'Повторить вход':'Войти')+'». Версия 11.68';
+ }
  finally{button.disabled=false;}
 }
 $('accessForm').onsubmit=e=>{e.preventDefault();if(!button.disabled&&!loaded)void login(input.value.trim());};
