@@ -7,6 +7,7 @@ let token='',lastOK=0,checking=false,loaded=false;
 const desktop=location.protocol==='vkleads:';
 const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.64');
 $('shareLabel').hidden=!launch||owner;
+$('openPanel').hidden=desktop||!!launch&&!owner;
 if(!launch){
  $('gateTitle').textContent='Вход руководителя';
  $('gateHint').textContent='На этом устройстве нужен отдельный код руководителя. Сотрудникам доступен вход в мини-приложении VK.';
@@ -17,7 +18,7 @@ if(!launch){
  $('ownerSetup').onclick=async()=>{await team();$('teamOpen').click();};
  $('gateHint').textContent='Вход руководителя через VK. Если это первый запуск, подтвердите VK ID и подключите вход в закрытой панели.';
  input.required=false;input.hidden=true;$('accessForm').querySelector('label').hidden=true;
- $('gateInfo').textContent='Включите синхронизацию в разделе «Команда» или подготовьте свой файл .vkl.';
+ $('gateInfo').textContent='Нажмите «Подтвердить VK ID руководителя» и включите синхронизацию или скачайте файл .vkl. В закрытой панели откройте статистику и нажмите «Подключить вход через VK». Затем повторите вход здесь.';
  button.textContent='Повторить вход';
 }
 function device(){
@@ -61,7 +62,7 @@ async function login(code){
   window.leadsAccess={prefix:result.staff?'staff.'+launch.get('vk_user_id')+'.':'',url:api+'/feed',cache:null,fallbackUrls:[],timeoutMs:24000,fetchImpl:(_,opts)=>post('/feed',{token},opts?.signal)};
   await team();
   if(result.staff&&code&&$('shareStats').checked)window.dispatchEvent(new Event('leads-enrolled'));
-  await import('./app.js?v=11.64');
+  await import('./app.js?v=11.64.1');
   loaded=true;document.body.classList.remove('locked');
   window.addEventListener('pagehide',()=>{document.body.classList.add('locked');document.querySelectorAll('dialog[open]').forEach(d=>d.close());});
   window.addEventListener('pageshow',recheck);
