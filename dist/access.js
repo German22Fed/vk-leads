@@ -15,12 +15,32 @@ if(!launch){
  $('openMini').hidden=desktop;
  $('gateInfo').textContent='Код устройства можно создать в закрытой панели. Используйте личный компьютер.';
 }else if(owner){
- $('ownerSetup').hidden=false;
- $('ownerSetup').onclick=async()=>{await team();$('teamOpen').click();};
- $('gateHint').textContent='Вход руководителя через VK. Если это первый запуск, подтвердите VK ID и подключите вход в закрытой панели.';
+ $('gateTitle').textContent='Вход руководителя';
+ $('gateHint').textContent='Проверяем запуск через ВКонтакте.';
  input.required=false;input.hidden=true;$('accessForm').querySelector('label').hidden=true;
- $('gateInfo').textContent='Нажмите «Подтвердить VK ID руководителя» и включите синхронизацию или скачайте файл .vkl. В закрытой панели откройте статистику и нажмите «Подключить вход через VK». Затем повторите вход здесь.';
+ $('gateInfo').hidden=true;$('accessInfo').hidden=true;$('openPanel').hidden=true;
  button.textContent='Повторить вход';
+}
+let needsSetup=false,attemptTimer;
+function setupScreen(message){
+ const panel=$('openPanel');
+ $('gateTitle').textContent='Подключите VK Leads';
+ $('gateHint').textContent='Один раз укажите защищённый ключ приложения 54829568 в закрытой панели. Это может сделать владелец панели с любого устройства.';
+ $('gateInfo').hidden=false;
+ $('gateInfo').textContent='Затем вернитесь сюда. Проверим вход автоматически. Сервисный ключ и файл отчёта для входа не нужны.';
+ $('accessForm').classList.add('gateManager');
+ panel.hidden=false;panel.classList.add('connectNow');panel.textContent='Открыть настройки входа';
+ button.before(panel);
+ button.textContent='Проверить подключение';
+ note.textContent=message;
+ if(!needsSetup){
+  needsSetup=true;
+  const again=()=>{if(needsSetup&&!document.hidden&&!token&&!button.disabled)void login('');};
+  window.addEventListener('pageshow',again);
+  document.addEventListener('visibilitychange',again);
+  let count=0;
+  attemptTimer=setInterval(()=>{if(++count>40||loaded)clearInterval(attemptTimer);else again();},15000);
+ }
 }
 function device(){
  let d=localStorage.getItem('leads.device');
@@ -52,13 +72,18 @@ async function recheck(){
  finally{checking=false;}
 }
 async function login(code){
- button.disabled=true;note.textContent='Проверяем доступ…';
+ button.disabled=true;if(!needsSetup)note.textContent='Проверяем доступ…';
  try{
   const data=launch?{launch:launch.toString(),code}:{local:true,device:device(),code};
   const r=await post('/login',data,AbortSignal.timeout(16000));
   const result=await r.json();
-  if(!r.ok){note.textContent=r.status===401?'':result.error||'Вход отклонён.';return;}
+  if(!r.ok){
+   if(r.status===409&&owner){setupScreen(result.pendingKey?result.error:'');return;}
+   if(r.status===409&&launch){note.textContent='Попросите руководителя подключить вход в закрытой панели.';return;}
+   note.textContent=r.status===401?'':result.error||'Вход отклонён.';return;
+  }
   if(!/^[a-f0-9]{64}$/.test(result.token))throw Error();
+  needsSetup=false;if(attemptTimer)clearInterval(attemptTimer);
   token=result.token;lastOK=Date.now();input.value='';
   window.leadsAccess={prefix:result.staff||launch?.get('vk_user_id')==='200001135035'?'staff.'+launch.get('vk_user_id')+'.':'',url:api+'/feed',cache:null,fallbackUrls:[],timeoutMs:24000,fetchImpl:(_,opts)=>post('/feed',{token},opts?.signal)};
   await team();

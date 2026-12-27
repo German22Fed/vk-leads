@@ -13,6 +13,11 @@ body.locked>:not(#accessGate):not(#teamDialog),body:not(.locked)>#accessGate,#ac
 #gateNote{margin:12px 0;color:#9a3434;font-size:14px}
 #accessForm small{margin-bottom:0;font-size:13px}
 #openMini{display:block;margin-top:16px;color:#473cc6}
-#ownerSetup{color:#3f37ad;background:#edf0ff}
+
 #accessForm #shareLabel{display:block;font:400 13px/1.5 system-ui;color:#495977;margin:15px 0}
 #accessForm #shareStats{display:inline-block;width:16px;height:16px;margin:0 6px 0 0;padding:0;vertical-align:middle;accent-color:#4f46e5}
+
+#accessForm #openPanel.connectNow{display:block;color:white!important;background:#4f46e5;border-radius:11px;padding:13px;text-align:center;text-decoration:none;font-size:16px;font-weight:650;margin-top:16px}
+#accessForm.gateManager #gateSubmit{background:#edf0ff;color:#3730a3;box-shadow:none}
+#accessForm.gateManager #gateNote{margin:0 0 12px}
+#accessForm.gateManager p{margin-bottom:14px}
