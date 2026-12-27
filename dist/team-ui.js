@@ -4,7 +4,7 @@ import {syncEngine,isManager} from './team-sync.js?v=11.64.2';
 import {getBridge,launchReady} from './vk-start.js?v=11.57';
 const dialog=document.getElementById('teamDialog');
 const log=recorder(window);
-const manager=isManager(log.account)&&window.leadsAccess?.managerId===log.account;
+const manager=log.signed&&isManager(log.account)&&window.leadsAccess?.managerId===log.account&&typeof window.leadsAccess.board==='function';
 let state='';
 // Resolve the current VK account only. The name on an invitation can be an internal label.
 if(log.signed&&window.leadsAccess){
@@ -38,7 +38,6 @@ function status(text){
  state=text;
  const row=dialog.querySelector('#syncState');
  if(row)row.textContent=state;
- document.getElementById('teamOpen').textContent=manager?'Моя команда':sync.enabled()?'Команда · ВК':'Команда';
 }
 const sync=syncEngine(log,storeVK,status);
 const report=staffReports(log,sync,window.leadsAccess,status);
@@ -52,13 +51,22 @@ window.addEventListener('team-vk-ready',()=>sync.reconnect());
 window.addEventListener('leads-clear',()=>{sync.stop();log.clear();report(0);status('Синхронизация выключена.');});
 window.addEventListener('leads-action',e=>{log.record(e.detail.kind,e.detail.gid);sync.schedule();report(0);});
 document.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest('#searchBtn,#cloudRefresh,#runSearch')){log.record('search');sync.schedule();}},true);
-document.getElementById('teamOpen').onclick=()=>{
- if(manager){openTeam(dialog,window.leadsAccess,personalSettings);return;}
- personalSettings();
-};
+if(manager){
+ const teamButton=document.createElement('button');
+ teamButton.id='teamOpen';
+ teamButton.type='button';
+ teamButton.textContent='Моя команда';
+ teamButton.setAttribute('aria-haspopup','dialog');
+ teamButton.onclick=()=>openTeam(dialog,window.leadsAccess,personalSettings);
+ document.querySelector('.headerRight .user').before(teamButton);
+}else if(log.signed&&typeof window.leadsAccess?.activity==='function'){
+ const reports=document.getElementById('personalReports');
+ reports.onclick=personalSettings;
+ reports.hidden=false;
+}
 function personalSettings(){
  log.visit();sync.schedule();
- dialog.innerHTML='<div class="thead"><h2 id="teamTitle">Команда</h2><button aria-label="Закрыть" type="button">×</button></div><p>'+log.label+(manager?' · Руководитель · VK ID '+log.account:log.signed?' · VK '+log.account:' · Без входа через VK')+'</p>'+
+ dialog.innerHTML='<div class="thead"><h2 id="teamTitle">Настройки моих отчётов</h2><button aria-label="Закрыть" type="button">×</button></div><p>'+log.label+(manager?' · Руководитель · VK ID '+log.account:log.signed?' · VK '+log.account:' · Без входа через VK')+'</p>'+
  (log.signed?'<h3>Автоматическая синхронизация</h3><p>Руководители видят ваше имя, фамилию и VK ID. После включения отчётов им также доступны тип устройства, входы, поиски, ID сообществ, переходы и статусы. Количество обращений и ответов обновляется по вашим отметкам. Тексты и переписка не передаются. В панели доступна история за 30 дней. В VK остаются до 48 последних зашифрованных пакетов этой установки. Отключение остановит новые записи.</p><p class="tnote" id="syncState" role="status"></p><button id="enroll" class="tprimary"></button>':'<p>Запустите приложение внутри VK для подключения.</p>')+
 
  (log.signed?'<details style="margin-top:20px"><summary>Резервная выгрузка</summary><p>Зашифрованный файл содержит журнал за 30 дней и параметры запуска VK. Передавайте только руководителю.</p><button class="tprimary" id="makeReport">Подготовить отчёт</button><div id="teamFile" role="status"></div></details>':'');

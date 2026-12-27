@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const input=$('inviteCode'),button=$('gateSubmit'),note=$('gateNote');
 let token='',lastOK=0,checking=false,loaded=false;
 const desktop=location.protocol==='vkleads:';
-const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.70');
+const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.71');
 const staff=!!launch&&!owner&&!desktop;
 const pasteButton=$('pasteInvite'),pasteHint=$('pasteHint');
 function codeFields(show){
@@ -271,7 +271,7 @@ async function login(code){
  }catch(e){
   if(token){note.textContent='Не удалось загрузить приложение. Обновите страницу.';button.onclick=()=>location.reload();return;}
   const reason=e?.notice||'Телефон не смог подключиться к серверу входа.';
-  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.70';
+  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.71';
  }
  finally{button.disabled=false;}
 }
