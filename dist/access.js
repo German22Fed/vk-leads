@@ -22,36 +22,51 @@ if(!launch){
  $('gateInfo').hidden=true;$('accessInfo').hidden=true;$('openPanel').hidden=true;
  button.textContent='Повторить вход';
 }
-let needsSetup=false,attemptTimer;
+let needsSetup=false,attemptTimer,storageProof='',started=0;
 function setupScreen(message){
  const panel=$('openPanel');
  $('gateTitle').textContent='Вход руководителя';
- $('gateHint').textContent='VK ID '+launch.get('vk_user_id')+' · Код сотрудника не нужен. При входе VK передаст серверу VK Leads временный токен для проверки вашего ID. Сервер не сохраняет этот токен.';
+ $('gateHint').textContent='VK ID '+launch.get('vk_user_id')+' · Код сотрудника не нужен. При подтверждении приложение сохранит случайную метку в хранилище VK. Сборщик сверит её с вашей страницей.';
  $('gateInfo').hidden=false;
- $('gateInfo').textContent='Чтобы входить автоматически и приглашать сотрудников, настройте проверку подписи в закрытой панели.';
+ $('gateInfo').textContent='Первая проверка может занять несколько минут. Для мгновенного входа и приглашения сотрудников настройте подпись запуска в закрытой панели.';
  panel.hidden=false;panel.textContent='Настроить вход по подписи';
- button.textContent='Войти через VK';
- if(message||!needsSetup)note.textContent=message;
+ button.textContent='Подтвердить VK ID';
+ if(!needsSetup||message&&!started)note.textContent=message;
  if(!needsSetup){
   needsSetup=true;
-  const again=()=>{if(needsSetup&&!document.hidden&&!token&&!button.disabled)void login('');};
+  const again=()=>{
+   if(!needsSetup||document.hidden||token||button.disabled)return;
+   if(started&&Date.now()-started>15*60000){
+    storageProof='';started=0;button.textContent='Повторить проверку';
+    note.textContent='Сборщик не подтвердил вход за 15 минут. Проверьте ключи приложения 54829568 в настройках.';return;
+   }
+   void login('');
+  };
   window.addEventListener('pageshow',again);
   document.addEventListener('visibilitychange',again);
-  let count=0;
-  attemptTimer=setInterval(()=>{if(++count>40||loaded)clearInterval(attemptTimer);else again();},15000);
+  attemptTimer=setInterval(()=>{if(started)again();},25000);
  }
 }
-async function requestAccount(){
- let timeout;
- try{
-  const permission=async()=>{
-   const bridge=await getBridge();
-   const res=await bridge.send('VKWebAppGetAuthToken',{app_id:54829568,scope:''});
-   if(typeof res?.access_token!=='string'||!res.access_token)throw Error();
-   return res.access_token;
-  };
-  return await Promise.race([permission(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error()),45000);})]);
- }finally{clearTimeout(timeout);}
+async function requestAccount(create){
+ const bridge=await getBridge();
+ const send=async(method,params)=>{
+  let timeout;
+  try{return await Promise.race([bridge.send(method,params),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error()),12000);})]);}
+  finally{clearTimeout(timeout);}
+ };
+ const key='vl66_login';
+ const res=await send('VKWebAppStorageGet',{keys:[key]});
+ const current=res?.keys?.find(row=>row.key===key)?.value;
+ const now=Date.now();
+ if(typeof current==='string'&&/^\d{13}\.[0-9a-f]{64}$/.test(current)){
+  const age=now-Number(current.slice(0,13));
+  if(age>=0&&age<11*3600000)return current;
+ }
+ if(!create)return '';
+ const value=now+'.'+Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
+ const saved=await send('VKWebAppStorageSet',{key,value});
+ if(!saved?.result)throw Error();
+ return value;
 }
 
 function device(){
@@ -87,19 +102,42 @@ async function login(code,confirmAccount=false){
  button.disabled=true;if(!needsSetup)note.textContent='Проверяем доступ…';
  try{
   const data=launch?{launch:launch.toString(),code}:{local:true,device:device(),code};
-  if(confirmAccount&&needsSetup&&owner&&!desktop){
-   note.textContent='Ждём подтверждения в VK…';
-   try{data.managerAccessToken=await requestAccount();}
-   catch{note.textContent='VK не подтвердил доступ. Повторите вход внутри приложения VK или настройте вход по подписи.';return;}
-   note.textContent='Проверяем VK ID…';
-  }
-  const r=await post('/login',data,AbortSignal.timeout(16000));
-  const result=await r.json();
-  if(!r.ok){
-   if(r.status===409&&owner){
-    if(confirmAccount)return await login('');
-    setupScreen(result.pendingKey?result.error:'');return;
+  // A saved signing key takes precedence, including after returning from setup.
+  const submit=async body=>{
+   const r=await post('/login',body,AbortSignal.timeout(16000));
+   return {r,result:await r.json()};
+  };
+  if(note.style)note.style.color='';
+  if(confirmAccount)note.textContent='Проверяем подпись запуска…';
+  let {r,result}=await submit(data);
+  if(r.status===409&&owner&&!desktop){
+   if(!needsSetup&&!confirmAccount&&!storageProof){
+    note.textContent='Проверяем ранее подтверждённый вход…';
+    try{storageProof=await requestAccount(false);}
+    catch{/* No saved VK session. Offer the interactive check. */}
+    if(storageProof){started=Date.now();setupScreen('');}
    }
+   if(confirmAccount&&!storageProof){
+    note.textContent='Запрашиваем хранилище VK…';
+    try{storageProof=await requestAccount(true);started=Date.now();}
+    catch{note.textContent='Не удалось открыть хранилище VK. Повторите вход внутри VK или настройте подпись.';return;}
+   }
+   if(!storageProof){
+    setupScreen(result.pendingKey?'Сохранённый ключ не подтвердил подпись запуска. Попробуйте вход через хранилище VK.':'');return;
+   }
+   ({r,result}=await submit({...data,storageProof}));
+   if(r.status===425){
+    if(note.style)note.style.color='#3933a0';
+    button.textContent='Проверить сейчас';
+    note.textContent=result.error+' Проверяем автоматически каждые 25 секунд. Прошло '+Math.floor((Date.now()-started)/1000)+' с.';
+    return;
+   }
+   if(!r.ok){
+    started=0;storageProof='';button.textContent='Повторить проверку';
+    if(r.status===409)return await login('');
+   }
+  }
+  if(!r.ok){
    if(r.status===409&&launch){note.textContent='Попросите руководителя подключить вход в закрытой панели.';return;}
    note.textContent=r.status===401?'':result.error||'Вход отклонён.';return;
   }
@@ -108,7 +146,7 @@ async function login(code,confirmAccount=false){
   if(launch&&(owner?(result.staff!==false||managerId!==launch.get('vk_user_id')):result.staff!==true)){
    note.textContent='Сервер не подтвердил роль для этой страницы. Заново откройте приложение в VK.';return;
   }
-  needsSetup=false;if(attemptTimer)clearInterval(attemptTimer);
+  storageProof='';started=0;needsSetup=false;if(attemptTimer)clearInterval(attemptTimer);
   token=result.token;lastOK=Date.now();input.value='';
   window.leadsAccess={managerId,prefix:result.staff||launch?.get('vk_user_id')==='200001135035'?'staff.'+launch.get('vk_user_id')+'.':'',url:api+'/feed',cache:null,fallbackUrls:[],timeoutMs:24000,fetchImpl:(_,opts)=>post('/feed',{token},opts?.signal)};
   await team();
