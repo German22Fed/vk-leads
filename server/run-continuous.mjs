@@ -29,4 +29,10 @@ else try{
   log.log(`Цикл ${feed.cycles}: проверено ID ${feed.observation.checked}, доступны ${feed.observation.usable}, заглушки ${feed.observation.deleted}, подходящих карточек ${feed.groups.length}.`);return 0;
 }catch{await publishFailure('collection_failed');log.error('Сбор не завершён. Проверьте доступ ключа к groups.getById и wall.get. Предыдущие данные сохранены; состояние ошибки опубликовано.');return 1;}
 }
-if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))process.exitCode=await runContinuous();
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ const hosted=process.env.GITHUB_ACTIONS==='true';
+ const vault=hosted?await import('./seal-feed.mjs'):null;
+ if(vault)await vault.restoreState();
+ process.exitCode=await runContinuous();
+ if(vault&&!process.exitCode)await vault.sealCheckpoint();
+}
