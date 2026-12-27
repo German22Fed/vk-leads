@@ -42,7 +42,10 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
    const file='dist/community-feed.json';
    const box=JSON.parse(await readFile(file,'utf8'));
    if(box.protected!==1)throw Error();
-   const login=await managerCheck(normalizeAccessToken(process.env.VK_SERVICE_TOKEN));
+   const {verifyTeam}=await import('./team-verify.mjs');
+   const service=normalizeAccessToken(process.env.VK_SERVICE_TOKEN);
+   const login=await managerCheck(service,fetch,Date.now(),true);
+   login.team=await verifyTeam(service,login.at);
    await writeFile(file+'.tmp',JSON.stringify({login,...box}));
    await rename(file+'.tmp',file);
   }catch{console.warn('Optional account verification unavailable');}
