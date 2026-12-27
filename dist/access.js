@@ -1,11 +1,12 @@
+import {isManager} from './team-sync.js?v=11.64.2';
 import {launchParams} from './team-recorder.js?v=11.59';
 const api='https://grm-leads-access.germanfed22.chatgpt.site';
-const launch=launchParams(location),owner=launch?.get('vk_user_id')==='577137197';
+const launch=launchParams(location),owner=isManager(launch?.get('vk_user_id'));
 const $=id=>document.getElementById(id);
 const input=$('inviteCode'),button=$('gateSubmit'),note=$('gateNote');
 let token='',lastOK=0,checking=false,loaded=false;
 const desktop=location.protocol==='vkleads:';
-const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.64');
+const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.64.2');
 $('shareLabel').hidden=!launch||owner;
 $('openPanel').hidden=desktop||!!launch&&!owner;
 if(!launch){
@@ -59,7 +60,7 @@ async function login(code){
   if(!r.ok){note.textContent=r.status===401?'':result.error||'Вход отклонён.';return;}
   if(!/^[a-f0-9]{64}$/.test(result.token))throw Error();
   token=result.token;lastOK=Date.now();input.value='';
-  window.leadsAccess={prefix:result.staff?'staff.'+launch.get('vk_user_id')+'.':'',url:api+'/feed',cache:null,fallbackUrls:[],timeoutMs:24000,fetchImpl:(_,opts)=>post('/feed',{token},opts?.signal)};
+  window.leadsAccess={prefix:result.staff||launch?.get('vk_user_id')==='200001135035'?'staff.'+launch.get('vk_user_id')+'.':'',url:api+'/feed',cache:null,fallbackUrls:[],timeoutMs:24000,fetchImpl:(_,opts)=>post('/feed',{token},opts?.signal)};
   await team();
   if(result.staff&&code&&$('shareStats').checked)window.dispatchEvent(new Event('leads-enrolled'));
   await import('./app.js?v=11.64.1');

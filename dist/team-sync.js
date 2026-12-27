@@ -1,3 +1,5 @@
+// UI hint only. The server verifies each signed launch separately.
+export const isManager=id=>id==='577137197'||id==='200001135035';
 // Encrypted per-installation outbox. VK credentials never go into the packets.
 export function syncEngine(log,write,notify,clock=Date.now){
  let timer,running=false,revision=0,dirty=false,delay=3000,lastProof=0;
@@ -25,7 +27,7 @@ export function syncEngine(log,write,notify,clock=Date.now){
   let retry=false;
   try{
    notify('Обновляем хранилище VK…');
-   if(log.account==='577137197'&&(!lastProof||clock()-lastProof>3600000)){
+   if(isManager(log.account)&&(!lastProof||clock()-lastProof>3600000)){
     const value=await log.packet([]);
     if(rev!==revision)return;
     await write('vl59_owner',value);lastProof=clock();

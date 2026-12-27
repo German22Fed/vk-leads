@@ -1,5 +1,5 @@
 import {recorder} from './team-recorder.js?v=11.59';
-import {syncEngine} from './team-sync.js?v=11.59';
+import {syncEngine,isManager} from './team-sync.js?v=11.64.2';
 import {getBridge,launchReady} from './vk-start.js?v=11.57';
 const dialog=document.getElementById('teamDialog');
 const log=recorder(window);
@@ -38,7 +38,7 @@ document.getElementById('teamOpen').onclick=()=>{
  log.visit();sync.schedule();
  dialog.innerHTML='<div class="thead"><h2 id="teamTitle">Команда</h2><button aria-label="Закрыть" type="button">×</button></div><p>'+log.label+(log.signed?' · VK '+log.account:' · Без входа через VK')+'</p>'+
  (log.signed?'<h3>Автоматическая синхронизация</h3><p>После включения руководитель GRM Studio увидит ваш VK ID, тип устройства, время входов, поиски, ID сообществ, переходы и статусы. Тексты и переписка не передаются. В панели доступна история за 30 дней. В VK остаются до 48 последних зашифрованных пакетов этой установки. Отключение остановит новые записи.</p><p class="tnote" id="syncState" role="status"></p><button id="enroll" class="tprimary"></button>':'<p>Запустите приложение внутри VK для подключения.</p>')+
- (log.account==='577137197'?'<p><a target="_blank" rel="noreferrer" href="https://grm-team-stats.germanfed22.chatgpt.site/">Закрытая панель руководителя</a></p>':'')+
+ (isManager(log.account)?'<p><a target="_blank" rel="noreferrer" href="https://grm-team-stats.germanfed22.chatgpt.site/">Закрытая панель руководителя</a></p>':'')+
  (log.signed?'<details style="margin-top:20px"><summary>Резервная выгрузка</summary><p>Зашифрованный файл содержит журнал за 30 дней и параметры запуска VK. Передавайте только руководителю.</p><button class="tprimary" id="makeReport">Подготовить отчёт</button><div id="teamFile" role="status"></div></details>':'');
  dialog.querySelector('.thead button').onclick=()=>dialog.close();
  const enroll=dialog.querySelector('#enroll');
