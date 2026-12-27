@@ -11,7 +11,7 @@ export function openTeam(dialog,access,settings){
  <div class="thead"><h2 id="teamTitle">Моя команда</h2><button aria-label="Закрыть" type="button">×</button></div>
  <div class="crew-meta">Руководитель · VK ID ${access.managerId}</div>
  <div class="tbar crew-period" aria-label="Период"><button data-days="1" aria-pressed="true">Сегодня</button><button data-days="7" aria-pressed="false">7 дней</button><button data-days="30" aria-pressed="false">30 дней</button></div>
- <div class="crew-counts"><div>Сотрудники<b>—</b></div><div>Написали<b>—</b></div><div>Ответили<b>—</b></div></div>
+ <div class="crew-counts"><div>Сотрудники<b>—</b></div><div>Кому написали<b>—</b></div><div>Ответили<b>—</b></div></div>
  <button class="tprimary crew-add" aria-expanded="false">＋ Добавить сотрудника</button>
  <form hidden><label>Имя или подпись приглашения<input maxlength="60" required autocomplete="off" placeholder="Например, Анна Смирнова"></label>
  <button type="submit" class="tprimary">Создать код</button></form>
@@ -21,10 +21,10 @@ export function openTeam(dialog,access,settings){
  <div role="status" class="crew-note"></div>
  <div class="thead"><span class="crew-time">Загружаем…</span><button class="crew-refresh">Обновить</button></div>
  <div class="crew-list"></div><div class="crew-invites"></div>
- <details><summary>Как считаются результаты</summary><p>По московскому времени. «Написали» учитывает уникальные сообщества с отметкой «Написал» или успешной отправкой через API. «Ответили» учитывает отметки ответа, интереса и заказа. Открытие чата не считается отправкой. Тексты переписок не читаются.</p><p>Общий итог суммирует показатели сотрудников. При отключённых отчётах видны только ранее переданные результаты. Прочерк означает, что отчётов ещё нет.</p></details>
+ <details><summary>Как считаются результаты</summary><p>По московскому времени. «Кому написали» учитывает уникальные сообщества с отметкой «Написал» или успешной отправкой через API. «Ответили» учитывает отметки ответа, интереса и заказа. «Переходы к чату» показывает, для скольких сообществ сотрудник нажал кнопку перехода. Это отдельный показатель. Повторные переходы к одному сообществу за период считаются один раз. Тексты переписок не читаются.</p><p>Общий итог суммирует показатели сотрудников. При отключённых отчётах видны только ранее переданные результаты. Прочерк означает, что отчётов ещё нет.</p></details>
  </section>`;
  const $=s=>dialog.querySelector(s),root=$('.crew'),form=$('form'),add=$('.crew-add'),field=$('form input'),output=$('.crew-code'),code=$('.crew-code input'),note=$('.crew-note');
- let days=1,busy=false;
+ let days=1,busy=false,confirming=null,shownId='',pendingAction=null;
  const active=()=>dialog.open&&root.isConnected;
  if(settings){
   const options=node('button','crew-options','Личные настройки отчётов');
@@ -33,7 +33,7 @@ export function openTeam(dialog,access,settings){
  }
  const periods=[...dialog.querySelectorAll('[data-days]')];
  const counts=[...dialog.querySelectorAll('.crew-counts b')];
- function hideCode(){code.value='';output.hidden=true;}
+ function hideCode(){shownId='';code.value='';output.hidden=true;}
  function toggle(show){form.hidden=!show;add.setAttribute('aria-expanded',String(show));add.textContent=show?'Отмена':'＋ Добавить сотрудника';if(show)field.focus();}
  add.onclick=()=>{if(form.hidden)hideCode();toggle(form.hidden);};
  $('.thead button').onclick=()=>dialog.close();
@@ -51,20 +51,45 @@ export function openTeam(dialog,access,settings){
    profile.href='https://vk.ru/id'+row.person;profile.target='_blank';profile.rel='noopener noreferrer';
    title.append(profile);
   }else title.append(node('span','',row.waiting?'VK проверяет страницу':'Код до '+date(row.expires)+' МСК'));
-  const remove=node('button','crew-revoke','Отозвать');
-  remove.onclick=()=>{if(!busy&&confirm('Отозвать доступ для «'+label+'»? История в команде будет удалена.'))void load('revoke',{id:row.id});};
+  const remove=node('button','crew-revoke',row.person?'Отозвать доступ':'Отозвать код');
+  remove.type='button';
+  remove.onclick=()=>{
+   if(pendingAction)return;
+   if(confirming)confirming.cancel();
+   const box=node('div','crew-confirm'),accept=node('button','crew-accept',row.person?'Да, отключить':'Да, отозвать код'),cancel=node('button','','Отмена');
+   box.setAttribute('role','group');
+   box.append(node('p','',row.person?'Отключить «'+label+'»? История сотрудника в команде будет удалена.':'Отозвать только приглашение «'+label+'»? Остальные коды продолжат работать.'),cancel,accept);
+   remove.hidden=true;item.append(box);
+   const reset=()=>{box.remove();remove.hidden=false;confirming=null;};
+   confirming={cancel:reset,box};
+   cancel.onclick=()=>{reset();remove.focus();};
+   accept.onclick=()=>{
+    if(accept.disabled)return;
+    cancel.disabled=accept.disabled=true;accept.textContent='Отзываем…';
+    const submit=()=>load('revoke',{id:row.id,pendingOnly:!row.person});
+    if(busy)pendingAction=submit;else void submit();
+   };
+   cancel.focus({preventScroll:true});box.scrollIntoView?.({block:'nearest'});
+  };
   head.append(title,remove);item.append(head);
   if(row.person){
    const stats=node('div','crew-results');
    for(const [text,n] of [['Написали',row.sent],['Ответили',row.replied]]){
     const part=node('span','',text+' ');part.append(node('b','',row.synced?n:'—'));stats.append(part);
    }
-   const caption=row.sharing?'Последний отчёт · '+date(row.synced)+' МСК':'Отчёты выключены';
-   item.append(stats,node('small',row.sharing?'':'crew-off',caption));
+   const caption=!row.synced?'Пока нет отчётов':row.sharing?'Последний отчёт · '+date(row.synced)+' МСК':'Отчёты выключены';
+   const details=node('div','crew-breakdown');
+   if(row.synced){
+    details.append(node('span','','Переходы к чату · '+(row.drafts??'—')),node('span','','Подтвердил VK · '+(row.api??'—')),node('span','','Отметил сотрудник · '+Math.max(0,row.sent-(row.api||0))));
+    if(row.lastSent)details.append(node('span','','Последняя отправка · '+date(row.lastSent)+' МСК'));
+   }
+   item.append(stats,details);
+   item.append(node('small',row.sharing?'':'crew-off',caption));
   }
   return item;
  }
  function render(data){
+  if(shownId&&!data.people.some(p=>p.id===shownId&&!p.person))hideCode();
   const employees=data.people.filter(x=>x.person),pending=data.people.filter(x=>!x.person);
   const sum=k=>employees.some(x=>x.synced)?employees.reduce((v,p)=>v+p[k],0):'—';
   [employees.length,sum('sent'),sum('replied')].forEach((value,i)=>counts[i].textContent=value);
@@ -76,25 +101,38 @@ export function openTeam(dialog,access,settings){
  }
  async function load(action='list',extra={},quiet=false){
   if(busy||!active())return;
+  if(confirming&&action!=='revoke'){if(quiet)return;confirming.cancel();}
   busy=true;
-  const buttons=[...periods,$('.crew-refresh'),$('form button'),add];
+  const buttons=[...periods,$('.crew-refresh'),$('form button'),add,...(action==='list'?[]:dialog.querySelectorAll('.crew-revoke'))];
   buttons.forEach(el=>el.disabled=true);
   if(!quiet)note.textContent=action==='create'?'Создаём код…':'';
   try{
    const data=await access.board({action,days,...extra});
    if(!active())return;
+   if(action==='list'&&confirming)return;
+   if(note.dataset.error){note.textContent='';delete note.dataset.error;}
    if(action==='create'){
+    shownId=data.people.find(x=>!x.person&&x.name===extra.name)?.id||'';
     toggle(false);field.value='';code.value=data.code;output.hidden=false;
     $('.crew-code b').textContent='Код для «'+extra.name+'»';
-   }else if(action==='revoke'){hideCode();note.textContent='Доступ отозван.';}
-   if(note.dataset.error){note.textContent='';delete note.dataset.error;}
+   }else if(action==='revoke'){
+    confirming=null;
+    if(data.people.some(p=>p.id===extra.id))throw Error('revoke');
+    if(shownId===extra.id)hideCode();
+    note.textContent=extra.pendingOnly?'Код отозван.':'Доступ отозван.';
+   }
    if(action==='create')note.textContent='';
    render(data);
   }catch(e){
    if(!active())return;
+   if(action==='revoke'&&confirming){
+    const box=confirming.box;
+    box.replaceChildren(node('p','',e.notice||'Не удалось подтвердить отзыв. Обновите список.'));
+    const refresh=node('button','','Обновить список');box.append(refresh);refresh.onclick=()=>{confirming.cancel();void load();};
+   }
    note.dataset.error='1';note.textContent=e.notice||'Не удалось обновить команду. Нажмите «Обновить».';
    $('.crew-time').textContent='Нет свежих данных';
-  }finally{busy=false;buttons.forEach(el=>el.disabled=false);}
+  }finally{busy=false;buttons.forEach(el=>el.disabled=false);const next=pendingAction;pendingAction=null;if(next&&active())void next();}
  }
  form.onsubmit=e=>{e.preventDefault();const name=field.value.trim();if(name)void load('create',{name});else field.focus();};
  for(const btn of periods)btn.onclick=()=>{
@@ -122,7 +160,7 @@ export function staffReports(log,sync,access,notify){
   running=true;dirty=false;
   try{
    const sharing=sync.enabled(),from=log.get('syncFrom');
-   const events=sharing?log.events().filter(e=>e.at>=from&&['manual','api','replied','interested','client','reset'].includes(e.kind)):[];
+   const events=sharing?log.events().filter(e=>e.at>=from&&['manual','api','draft','replied','interested','client','reset'].includes(e.kind)):[];
    const last=log.get(cursor);
    const start=last&&last.from===from?events.findIndex(e=>e.eid===last.eid)+1:0;
    let pos=start;

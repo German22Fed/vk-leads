@@ -45,7 +45,17 @@
 .crew-note{color:#37614d;font-size:13px;margin:10px 0;overflow-wrap:anywhere}
 .crew-note[data-error]{color:#a63636}
 .crew .crew-refresh,.crew .crew-revoke{background:transparent;padding:6px 0;font-size:13px}
-.crew .crew-revoke{color:#a94242;flex:none}
+.crew .crew-revoke{color:#a94242;flex:none;min-height:44px}
+.crew .crew-confirm{padding:12px;border-radius:12px;background:#fff2ef;margin-top:8px;overflow-wrap:anywhere}
+.crew .crew-confirm p{color:#652f29;margin:0 0 10px}
+.crew .crew-confirm button{min-height:44px;margin:2px 6px 2px 0}
+.crew .crew-accept{background:#b33433;color:white}
+.crew .crew-breakdown{display:flex;flex-wrap:wrap;gap:4px 12px;color:#425678;font-size:12px;margin:6px 0}
+.crew .crew-breakdown span{white-space:normal}
+.sent-review{padding:12px 14px;background:#edf2ff;border-radius:14px;margin:10px 0;overflow-wrap:anywhere;font-size:14px;color:#1c3057}
+.sent-review button{margin:8px 8px 0 0;min-height:42px}
+.sent-review[hidden]{display:none!important}
+#senderNote{font-size:13px;color:#465775;line-height:1.5}
 .crew-heading,.crew-results{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .crew-results{background:#f4f6fb;padding:8px 12px;border-radius:10px;margin:10px 0 4px;color:#496080;font-size:13px}
 .crew-results b{color:#162e52;font-variant-numeric:tabular-nums}

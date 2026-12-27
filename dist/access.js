@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const input=$('inviteCode'),button=$('gateSubmit'),note=$('gateNote');
 let token='',lastOK=0,checking=false,loaded=false;
 const desktop=location.protocol==='vkleads:';
-const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.68');
+const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.69');
 $('shareLabel').hidden=!launch||owner;
 $('openPanel').hidden=desktop||!!launch&&!owner;
 if(!launch){
@@ -189,13 +189,14 @@ async function login(code){
    if(!response.ok)throw Object.assign(Error('request'),{notice:out.error});
    return out;
   };
-  window.leadsAccess={managerId,membership:result.membership,
+  window.leadsAccess={managerId,firstName:result.firstName,membership:result.membership,
    board:managerId?body=>invoke('/team',body):null,
    activity:result.staff?body=>invoke('/activity',body):null,
    prefix:result.staff||launch?.get('vk_user_id')==='200001135035'?'staff.'+launch.get('vk_user_id')+'.':'',url:api+'/feed',cache:null,fallbackUrls:[],timeoutMs:24000,fetchImpl:(_,opts)=>post('/feed',{token},opts?.signal)};
   await team();
+  await window.leadsAccess.profileReady;
   if(result.staff&&enrolling&&$('shareStats').checked)window.dispatchEvent(new Event('leads-enrolled'));
-  await import('./app.js?v=11.68');
+  await import('./app.js?v=11.69');
   loaded=true;document.body.classList.remove('locked');
   window.addEventListener('pagehide',()=>{document.body.classList.add('locked');document.querySelectorAll('dialog[open]').forEach(d=>d.close());});
   window.addEventListener('pageshow',recheck);
@@ -204,7 +205,7 @@ async function login(code){
  }catch(e){
   if(token){note.textContent='Не удалось загрузить приложение. Обновите страницу.';button.onclick=()=>location.reload();return;}
   const reason=e?.notice||'Телефон не смог подключиться к серверу входа.';
-  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':owner?'Повторить вход':'Войти')+'». Версия 11.68';
+  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':owner?'Повторить вход':'Войти')+'». Версия 11.69';
  }
  finally{button.disabled=false;}
 }

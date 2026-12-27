@@ -1,4 +1,4 @@
-import {openTeam,staffReports} from './crew.js?v=11.67';
+import {openTeam,staffReports} from './crew.js?v=11.69';
 import {recorder} from './team-recorder.js?v=11.59';
 import {syncEngine,isManager} from './team-sync.js?v=11.64.2';
 import {getBridge,launchReady} from './vk-start.js?v=11.57';
@@ -6,6 +6,21 @@ const dialog=document.getElementById('teamDialog');
 const log=recorder(window);
 const manager=isManager(log.account)&&window.leadsAccess?.managerId===log.account;
 let state='';
+// Resolve the current VK account only. The name on an invitation can be an internal label.
+if(log.signed&&window.leadsAccess){
+ const access=window.leadsAccess;
+ access.sender={name:access.firstName||'',sex:0,manager};
+ const loadProfile=async()=>{
+  try{
+   const bridge=await getBridge();
+   const user=await bridge.send('VKWebAppGetUserInfo');
+   if(String(user?.id)!==log.account||typeof user.first_name!=='string'||!user.first_name.trim())return;
+   access.sender={name:user.first_name.trim(),sex:Number(user.sex)||0,manager};
+   window.dispatchEvent(new Event('leads-profile'));
+  }catch{/* Keep the verified first name or neutral wording. */}
+ };
+ access.profileReady=Promise.race([loadProfile(),new Promise(resolve=>setTimeout(resolve,1600))]);
+}
 async function storeVK(key,value){
  let task;
  window.dispatchEvent(new CustomEvent('team-store',{detail:{key,value,done:p=>{task=p;}}}));
@@ -35,7 +50,7 @@ window.addEventListener('pageshow',onVisible);
 window.addEventListener('online',()=>{sync.schedule(0);report(0);});
 window.addEventListener('team-vk-ready',()=>sync.reconnect());
 window.addEventListener('leads-clear',()=>{sync.stop();log.clear();report(0);status('Синхронизация выключена.');});
-window.addEventListener('leads-action',e=>{log.record(e.detail.kind,e.detail.gid);sync.schedule();report();});
+window.addEventListener('leads-action',e=>{log.record(e.detail.kind,e.detail.gid);sync.schedule();report(0);});
 document.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest('#searchBtn,#cloudRefresh,#runSearch')){log.record('search');sync.schedule();}},true);
 document.getElementById('teamOpen').onclick=()=>{
  if(manager){openTeam(dialog,window.leadsAccess,personalSettings);return;}

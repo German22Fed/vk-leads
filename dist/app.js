@@ -1,7 +1,7 @@
 import {createAnalytics} from './analytics.js?v=11.63';
 import {createHistory} from './contact-history.js?v=11.63';
 import {learnNiches,personalize} from './personal-fit.js?v=11.62';
-import {shortIntro,responseStats,resultsByTrade} from './lead-priority.js?v=11.60';
+import {shortIntro as defaultIntro,responseStats,resultsByTrade} from './lead-priority.js?v=11.60';
 import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.62';
 import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.57';
 import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.57';
@@ -45,6 +45,32 @@ if(!read('radar.portfolio.244555165',false)){
  template=updated;
 }
 if(read('radar.template.version','')!=='grm-studio-1500-v2'){template=migrateOfferPrice(template);write('radar.template',template);write('radar.template.version','grm-studio-1500-v2');}
+function signedLetter(text,sender){
+ if(!sender)return text;
+ const name=String(sender.name||'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069{}<>]/g,'').trim().slice(0,60);
+ const intro=!name?'Я из команды GRM Studio.':sender.manager?
+  'Меня зовут '+name+', я профессиональный дизайнер и руководитель команды GRM Studio.':
+  'Меня зовут '+name+', я дизайнер команды GRM Studio.';
+ const closing=sender.sex===1?'Буду рада сотрудничеству!':sender.sex===2?'Буду рад сотрудничеству!':'Предлагаю обсудить сотрудничество!';
+ return text.replace(/^Меня зовут [^,\n]+, я (?:профессиональный дизайнер и руководитель|дизайнер) команды GRM Studio\.|^Я из команды GRM Studio\./m,()=>intro)
+  .replace(/^Здравствуйте! Я Герман из GRM Studio\./,()=>name?'Здравствуйте! Я '+name+' из GRM Studio.':'Здравствуйте! Я из команды GRM Studio.')
+  .replace(/Буду рада? сотрудничеству!|Предлагаю обсудить сотрудничество!/,()=>closing)
+  .replaceAll('{sender}',()=>name||'команда GRM Studio');
+}
+function shortIntro(g){return signedLetter(defaultIntro(g),window.leadsAccess?.sender);}
+function applySender(){
+ const sender=window.leadsAccess?.sender;
+ if(!sender)return;
+ const before=template;
+ template=signedLetter(template,sender);
+ if(view==='templates'&&$('templateText').value===before)$('templateText').value=template;
+ const note=$('senderNote');
+ note.hidden=false;
+ note.textContent=(sender.name?'Имя из VK — '+sender.name+'. ':'Имя из VK пока недоступно. ')+
+  'В своём шаблоне используйте {sender} для имени отправителя и {name} для названия сообщества.';
+}
+applySender();
+window.addEventListener('leads-profile',applySender);
 const isVerifiedGroup=g=>isLeadFitGroup(g)&&Number.isFinite(g?.verifiedAt);
 const isFreshLead=g=>isVerifiedGroup(g)&&Number.isFinite(g?.members)&&g.members<=10000;
 let live=read('radar.live',[]);if(!Array.isArray(live))live=[];live=live.filter(g=>isVerifiedGroup(g)||(isUsableGroup(g)&&(g.saved||g.status&&g.status!=='new')));
@@ -204,15 +230,57 @@ function renderHourlyOptions(all,f,now){
  };
 }
 function modal(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;if(!$('modal').open)$('modal').showModal();}
+function reviewSend(){
+ const box=$('sentReview');
+ if(!box||!window.leadsAccess?.activity)return;
+ const row=read('radar.lastDraft',null);
+ box.hidden=true;box.replaceChildren();
+ $('modalBody').querySelector('.sent-review')?.remove();
+ if(!row||!Number.isSafeInteger(row.id)||row.at<Date.now()-86400000)return;
+ const g=live.find(x=>x.id===row.id)||row;
+ if(!['new','opened',undefined].includes(g.status))return;
+ const target=$('modal').open&&$('leadStatus')?document.createElement('div'):box;
+ if(target!==box){target.className='sent-review';$('modalBody').prepend(target);}
+ const label=document.createElement('div'),yes=document.createElement('button'),no=document.createElement('button');
+ label.textContent='Предложение для «'+g.name+'» отправлено?';
+ yes.className='primary';yes.textContent='Да, отправлено';
+ no.className='secondary';no.textContent='Нет';
+ const done=()=>{write('radar.lastDraft',null);target.hidden=true;target.replaceChildren();};
+ yes.onclick=()=>{
+  const current=live.find(x=>x.id===row.id)||g;
+  done();
+  if(!['new','opened',undefined].includes(current.status))return;
+  if($('modal').open)$('modal').close();
+  setStatus(current,'sent');toast('Отправка отмечена.');
+ };
+ no.onclick=done;
+ target.append(label,yes,no);target.hidden=false;
+}
+window.addEventListener('pageshow',reviewSend);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)reviewSend();});
+$('modal').addEventListener('close',reviewSend);
+reviewSend();
 function teamTrack(kind,gid){
+ if(mode==='live'&&window.leadsAccess?.activity){
+  if(kind==='draft'){
+   const g=live.find(x=>x.id===gid);
+   if(g&&!g.demo&&['new','opened',undefined].includes(g.status)){
+    write('radar.lastDraft',{id:g.id,name:g.name,at:Date.now()});
+    // Wait for the default link action before changing the dialog.
+    setTimeout(reviewSend,0);
+   }
+  }else if(['api','manual','client','interested','replied','hidden','reset'].includes(kind)&&read('radar.lastDraft',null)?.id===gid){
+   write('radar.lastDraft',null);reviewSend();
+  }
+ }
  if(mode==='live')window.dispatchEvent(new CustomEvent('leads-action',{detail:{kind,gid}}));
 }
 function deleteLocalData(){
  window.dispatchEvent(new Event('leads-clear'));
-  ['radar.live','radar.settings','radar.template','radar.leadState'].forEach(key=>localStorage.removeItem(scopedKey(key)));
+  ['radar.live','radar.settings','radar.template','radar.leadState','radar.lastDraft'].forEach(key=>localStorage.removeItem(scopedKey(key)));
   const user=Number(new URLSearchParams(location.search).get('vk_user_id'))||'browser';
   try{indexedDB.deleteDatabase('radar-monitor-'+user);indexedDB.deleteDatabase(SNAPSHOT_DB);}catch{}
-  for(const id of Object.keys(progressState))delete progressState[id];live=[];settings={};template=DEFAULT_TEMPLATE;mode='live';freshSessionIds=new Set();persist();render();toast('Локальные данные удалены с этого устройства.');
+  for(const id of Object.keys(progressState))delete progressState[id];live=[];settings={};template=DEFAULT_TEMPLATE;applySender();mode='live';freshSessionIds=new Set();persist();render();toast('Локальные данные удалены с этого устройства.');
 }
 function legalModal(){modal('Документы и поддержка',`<h3>Политика конфиденциальности</h3><p>VK Leads обрабатывает открытые данные сообществ, которые возвращает VK API: название, ссылка, описание, число подписчиков, публикации и доступность сообщений. Токен авторизации VK хранится только в памяти текущей сессии и не записывается в экспорт.</p><p>История получателей (название, ID, дата отметки, источник и статус), карточки, фильтры, отметки по нишам и шаблон сообщения сохраняются локально в браузере. Персональный подбор работает с вашими отметками и не читает переписку. Данные не продаются и не используются для автоматической рассылки. Новые выгрузки ленты и состояние сборщика шифруются до публикации на GitHub. Предыдущие открытые выгрузки могут остаться в истории. Сервисный ключ сборщика хранится в GitHub Secrets. Сервис входа проверяет подпись запуска или случайную метку в хранилище VK. Для доступа сохраняются подпись приглашения, имя, фамилия, VK ID, хеш кода и время активации. Профиль привязанного сотрудника виден двум руководителям. После включения отчётов сервер получает ID сообществ, статусы и время действий. Руководители видят сводку по сотрудникам за последние 30 дней. Отключение отчётов останавливает передачу новых статусов. Отзыв кода удаляет профиль и показатели из «Моей команды». Для отдельного компьютера руководителя используется случайный идентификатор устройства. При отзыве кода сервер отключает связанные сеансы. Ранее сохранённые на устройстве данные могут остаться у пользователя. Раздел «Команда» хранит локальный журнал за 30 дней по московскому времени. В журнале фиксируются входы, действия, время, ID сообществ и статусы. После включения синхронизации приложение автоматически сохраняет зашифрованные пакеты в хранилище VK. На каждую установку приходится до 48 пакетов в VK. Руководитель может загрузить их через закрытую панель за последние 7 дней и видеть историю за 30 дней. Вы можете отключить синхронизацию в разделе «Команда». При синхронизации или выборе экспорта в зашифрованный отчёт также входят идентификатор установки, тип устройства и подписанные параметры запуска VK с вашим ID. Передавайте файл только руководителю. После импорта руководитель видит статистику и журнал. Тексты писем и переписка в отчёт не входят. Для удаления импортированных записей обратитесь к руководителю. Удаление локальных данных не удаляет публичную базу и историю Git; по этому вопросу обратитесь в поддержку.</p><h3>Пользовательское соглашение</h3><p>Письмо адресуется одному выбранному сообществу. «Отправить сразу» передаёт полный шаблон в VK по одному нажатию при наличии разрешения. В режиме «Письмо без чата» требуется подтверждение VK. Массовой и фоновой отправки нет. Вы обязуетесь соблюдать правила VK, уважать отказ от контакта, не отправлять массовые или повторяющиеся предложения и проверять содержание сообщения перед открытием диалога.</p><p>Время «впервые найдено» означает момент обнаружения в вашей локальной базе и не подтверждает дату создания сообщества.</p><h3>Поддержка</h3><p><a class="link" href="https://github.com/German22Fed/vk-leads/issues" target="_blank" rel="noopener noreferrer">Сообщить об ошибке или запросить помощь на GitHub ↗</a></p><p class="modalnote">Для удаления локальных карточек, фильтров и истории нажмите кнопку ниже. Выход из VK также удаляет токен из памяти после перезагрузки.</p><button class="secondary" id="deleteLocalData">Удалить локальные данные</button>`);$('deleteLocalData').onclick=()=>{if(confirm('Удалить карточки, фильтры и историю с этого устройства?'))deleteLocalData();};}
 for(const [id,step] of [['prevPage',-1],['nextPage',1]])$(id).onclick=()=>{currentPage+=step;render();$('cards').scrollIntoView({block:'start',behavior:'instant'});};
@@ -260,7 +328,7 @@ document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{
  if(view==='discover')restoreSelection();
  render();
 });
-$('saveTemplate').onclick=()=>{const v=$('templateText').value.trim();if(!v)return toast('Введите текст предложения.');template=v;write('radar.template',v);toast('Шаблон сохранён');};
+$('saveTemplate').onclick=()=>{const v=$('templateText').value.trim();if(!v)return toast('Введите текст предложения.');template=signedLetter(v,window.leadsAccess?.sender);$('templateText').value=template;write('radar.template',v);toast('Шаблон сохранён');};
 $('readAll').onclick=()=>{const ids=visibleIds;groups().forEach(g=>{if(ids.has(g.id)){g.seen=true;g.statusUpdatedAt=Date.now();}});persist();render();toast('Показанные сообщества отмечены просмотренными');};
 $('cards').addEventListener('change',e=>{
  if(!e.target.matches('select.stage'))return;
