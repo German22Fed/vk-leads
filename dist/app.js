@@ -9,7 +9,7 @@ import {makeQuickAction,messageMode,quickEligible} from './quick-send.js?v=11.57
 import {getBridge} from './vk-start.js?v=11.57';
 import {initCollector,collectorRequest} from './collector-ui.js?v=11.57';
 import {SNAPSHOT_DB} from './feed-transport.js?v=11.57';
-import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.60';
+import {initHostedFeed,syncPeriodButtons,syncFeedCount} from './hosted-feed.js?v=11.64';
 const hostedFeed=location.hostname==='german22fed.github.io';
 import {migratePortfolio,migrateOfferPrice,DEFAULT_TEMPLATE,parseGroups,score,mergeGroups,filterGroups,hourlyOptions,messageFor,dialogUrl,normalizeGroup,timeWindow,creationTimestamp,searchPlan} from './core.js?v=11.61.1';
 import {groupRows,isUsableGroup,isClientFitGroup,isLeadFitGroup} from './vk-data.js?v=11.60';
@@ -34,8 +34,9 @@ window.addEventListener('team-store',e=>{
  if(!auth.connected||!/^vl59_(owner|[a-f0-9]{16}_[0-9]{1,2})$/.test(key)||typeof value!=='string'||value.length>3850)return;
  done(auth.call('storage.set',{key,value}).then(r=>{if(r!==1)throw Error('storage');}));
 });
-const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
-function write(key,data){try{localStorage.setItem(key,JSON.stringify(data));return true;}catch{toast('Не удалось сохранить данные в браузере. Сделайте экспорт базы.');return false;}}
+const scopedKey=key=>(window.leadsAccess?.prefix||'')+key;
+const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(scopedKey(key)))??fallback;}catch{return fallback;}};
+function write(key,data){try{localStorage.setItem(scopedKey(key),JSON.stringify(data));return true;}catch{toast('Не удалось сохранить данные в браузере. Сделайте экспорт базы.');return false;}}
 let settings=read('radar.settings',{}), template=read('radar.template',DEFAULT_TEMPLATE);
 if(typeof template!=='string'||!template.trim())template=DEFAULT_TEMPLATE;
 if(!read('radar.portfolio.244555165',false)){
@@ -62,7 +63,7 @@ const groups=()=>mode==='demo'?demo:hostedFeed&&view==='discover'?
     !g.observation.wallError&&(!hostedSnapshotUpdatedAt||Date.now()-hostedSnapshotUpdatedAt<=6*3600000)):
   live;
 const persist=()=>{if(mode==='demo')return;reconcileProgress(progressState,read('radar.leadState',{}));rememberProgress(progressState,live);if(write('radar.leadState',progressState))write('radar.live',personalArchive(live));};
-window.addEventListener('storage',event=>{if(event.key!=='radar.leadState')return;reconcileProgress(progressState,read('radar.leadState',{}));rememberProgress(progressState,live);render();});
+window.addEventListener('storage',event=>{if(event.key!==scopedKey('radar.leadState'))return;reconcileProgress(progressState,read('radar.leadState',{}));rememberProgress(progressState,live);render();});
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),5000);}
 function filters(){return {view,businessOnly:view==='discover'&&$('businessOnly').checked,noAvatar:view==='discover'&&$('noAvatar').checked,focusOnly:view==='discover'&&$('focusOnly').checked,groupNames:$('groupNames').checked,query:$('filterQuery').value.trim(),onlyNew:$('onlyNew').checked,needsDesign:$('needsDesign').checked,startingOnly:$('startingOnly').checked,exact:$('exact').checked,canMessage:$('canMessage').checked,period:$('period').value,dateBasis:$('dateBasis').value,minHours:$('minHours').value,maxHours:$('maxHours').value,allowDemo:mode==='demo',sort:$('sort').value};}
 const statuses={new:'Не обработано',opened:'Диалог открыт',sent:'Предложение отправлено',replied:'Ответили',declined:'Отказ',interested:'Есть интерес',client:'Клиент',hidden:'Не подходит'};
@@ -208,7 +209,7 @@ function teamTrack(kind,gid){
 }
 function deleteLocalData(){
  window.dispatchEvent(new Event('leads-clear'));
-  ['radar.live','radar.settings','radar.template','radar.leadState'].forEach(key=>localStorage.removeItem(key));
+  ['radar.live','radar.settings','radar.template','radar.leadState'].forEach(key=>localStorage.removeItem(scopedKey(key)));
   const user=Number(new URLSearchParams(location.search).get('vk_user_id'))||'browser';
   try{indexedDB.deleteDatabase('radar-monitor-'+user);indexedDB.deleteDatabase(SNAPSHOT_DB);}catch{}
   for(const id of Object.keys(progressState))delete progressState[id];live=[];settings={};template=DEFAULT_TEMPLATE;mode='live';freshSessionIds=new Set();persist();render();toast('Локальные данные удалены с этого устройства.');

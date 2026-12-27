@@ -179,7 +179,7 @@ export function initHostedFeed(onUpdate,_seed,options){
   const status=document.getElementById('cloudStatus'),badge=document.getElementById('cloudBadge'),button=document.getElementById('cloudRefresh');
   const mainButton=document.getElementById('searchBtn'),summary=document.getElementById('searchFeedback');
   syncPeriodButtons(document.getElementById('period').value);
-  const refresh=createFeedLoader({onData:data=>{
+  const refresh=createFeedLoader({...window.leadsAccess,onData:data=>{
     document.getElementById('cloudRefreshInfo').textContent=`Лента проверена: ${new Date(data.refresh.checkedAt).toLocaleTimeString('ru-RU',{timeZone:'Europe/Moscow'})} МСК. Новых карточек за эту сессию: ${data.refresh.addedTotal}. Автообновление — каждую минуту.`+(data.refresh.olderSnapshotIgnored?' Сервер вернул старый снимок; сохранена более свежая лента.':'');
     if(data.refresh.recovered)document.getElementById('cloudRefreshInfo').textContent='Лента сохранена '+new Date(data.updatedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})+' МСК. Следующая попытка через минуту.';
     document.getElementById('cloudCoverage').textContent=coverageText(data);

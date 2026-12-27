@@ -24,6 +24,7 @@ function status(text){
  document.getElementById('teamOpen').textContent=sync.enabled()?'Команда · ВК':'Команда';
 }
 const sync=syncEngine(log,storeVK,status);
+window.addEventListener('leads-enrolled',()=>{if(log.signed&&!sync.enabled())sync.toggle(true);},{once:true});
 function onVisible(){if(!document.hidden){log.visit();sync.schedule();}}
 onVisible();status(sync.enabled()?'Синхронизация включена.':'Синхронизация выключена.');
 document.addEventListener('visibilitychange',onVisible);

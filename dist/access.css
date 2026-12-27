@@ -1,0 +1,18 @@
+body.locked{display:block!important;overflow:auto!important;margin:0;background:#f3f5fc}
+body.locked>:not(#accessGate):not(#teamDialog),body:not(.locked)>#accessGate,#accessGate [hidden]{display:none!important}
+#accessGate{display:grid;place-items:center;min-height:100vh;min-height:100dvh;padding:24px 14px;box-sizing:border-box;color:#182444;background:radial-gradient(ellipse at 10% 3%,#e0e6ff,transparent 65%)}
+#accessForm{box-sizing:border-box;width:min(100%,420px);border:1px solid #dfe4f1;border-radius:22px;padding:clamp(20px,5vw,36px);background:white;box-shadow:0 12px 40px #292c680c}
+.gateLogo{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:800}
+.gateLogo b{padding:9px;color:white;background:#4f46e5;border-radius:12px}
+#accessForm h1{font-size:26px;margin:26px 0 8px;line-height:1.2}
+#accessForm p,#accessForm small{color:#57637d;font-size:14px;line-height:1.5;display:block;margin:10px 0 20px}
+#accessForm label{font-size:14px;font-weight:650}
+#accessForm input,#accessForm button{box-sizing:border-box;display:block;width:100%;margin-top:10px;font-size:16px;border-radius:11px;padding:13px 10px;height:auto}
+#inviteCode{border:1px solid #b9c3d9;text-transform:uppercase;font-family:monospace}
+#accessForm input:focus{outline:2px solid #6259ec;outline-offset:1px}
+#gateNote{margin:12px 0;color:#9a3434;font-size:14px}
+#accessForm small{margin-bottom:0;font-size:13px}
+#openMini{display:block;margin-top:16px;color:#473cc6}
+#ownerSetup{color:#3f37ad;background:#edf0ff}
+#accessForm #shareLabel{display:block;font:400 13px/1.5 system-ui;color:#495977;margin:15px 0}
+#accessForm #shareStats{display:inline-block;width:16px;height:16px;margin:0 6px 0 0;padding:0;vertical-align:middle;accent-color:#4f46e5}
