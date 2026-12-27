@@ -23,3 +23,37 @@
 .team label{display:block;font-weight:600;margin:12px 0}
 .team button:disabled{opacity:.6}
 @media(max-width:750px){.team .tmetrics{grid-template-columns:repeat(3,1fr)}.team .tmetrics div{padding:9px}.team,#teamDialog{padding:15px}.team .tbar button{font-size:13px;padding:7px 4px}#teamOpen{font-size:12px;padding:6px 10px;min-height:34px}.headerRight .user{display:none}}
+
+#teamOpen{white-space:nowrap}
+#teamDialog:has(.crew){width:min(590px,95vw);padding:clamp(16px,4vw,25px);overflow-y:auto;max-height:88dvh}
+.crew{font:14px/1.45 system-ui;color:#192945}
+.crew [hidden]{display:none!important}
+.crew .crew-meta,.crew .crew-time,.crew-person small,.crew-name span{color:#5a6983;font-size:12px}
+.crew .crew-period{margin-top:20px;padding:4px;gap:3px;background:#eff3fc;border-radius:13px}
+.crew .crew-period button{background:transparent;color:#4e6080;min-height:36px}
+.crew .crew-period button[aria-pressed=true]{background:white;color:#3534ac;box-shadow:0 1px 5px #1c2a491e}
+.crew .crew-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
+.crew-counts>div{padding:12px 8px;color:#425678;font-size:clamp(11px,3vw,13px);border-radius:12px;background:#f2f5fc;text-align:center}
+.crew-counts>div:last-child{background:#e5f7ef;color:#11684e}
+.crew-counts b{display:block;color:#1a2c4a;font-size:24px;line-height:1.35}
+.crew .crew-add,.crew form button{width:100%;min-height:44px}
+.crew form,.crew-code{background:#f6f7fc;border-radius:14px;margin-top:12px;padding:14px}
+.crew form label{margin:0 0 5px}
+.crew input{font-size:16px;min-width:0}
+.crew-code input{font:600 clamp(13px,3.8vw,16px) monospace;text-align:center}
+.crew-code p{font-size:12px;margin:8px 0 0}
+.crew-note{color:#37614d;font-size:13px;margin:10px 0;overflow-wrap:anywhere}
+.crew-note[data-error]{color:#a63636}
+.crew .crew-refresh,.crew .crew-revoke{background:transparent;padding:6px 0;font-size:13px}
+.crew .crew-revoke{color:#a94242;flex:none}
+.crew-heading,.crew-results{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.crew-results{background:#f4f6fb;padding:8px 12px;border-radius:10px;margin:10px 0 4px;color:#496080;font-size:13px}
+.crew-results b{color:#162e52;font-variant-numeric:tabular-nums}
+.crew-person{padding:12px 0;border-top:1px solid #e6eaf2}
+.crew-name{min-width:0;overflow-wrap:anywhere}
+.crew-name b{display:block;font-size:16px}
+.crew-name a,.crew-name span{display:inline-block;margin-top:2px;font-size:13px}
+.crew-person small.crew-off{color:#995706}
+.crew details{border-top:1px solid #e6eaf2;padding:14px 0 4px;font-size:13px;color:#52637d}
+.crew summary{cursor:pointer}
+@media(max-width:380px){.headerRight .vkbadge{display:none}.crew .crew-results{font-size:12px;padding:7px;gap:4px}}

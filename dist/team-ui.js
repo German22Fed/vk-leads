@@ -1,3 +1,4 @@
+import {openTeam,staffReports} from './crew.js?v=11.67';
 import {recorder} from './team-recorder.js?v=11.59';
 import {syncEngine,isManager} from './team-sync.js?v=11.64.2';
 import {getBridge,launchReady} from './vk-start.js?v=11.57';
@@ -22,30 +23,35 @@ function status(text){
  state=text;
  const row=dialog.querySelector('#syncState');
  if(row)row.textContent=state;
- document.getElementById('teamOpen').textContent=sync.enabled()?'Команда · ВК':'Команда';
+ document.getElementById('teamOpen').textContent=manager?'Моя команда':sync.enabled()?'Команда · ВК':'Команда';
 }
 const sync=syncEngine(log,storeVK,status);
-window.addEventListener('leads-enrolled',()=>{if(log.signed&&!sync.enabled())sync.toggle(true);},{once:true});
-function onVisible(){if(!document.hidden){log.visit();sync.schedule();}}
+const report=staffReports(log,sync,window.leadsAccess,status);
+window.addEventListener('leads-enrolled',()=>{if(log.signed&&!sync.enabled())sync.toggle(true);report(0);},{once:true});
+function onVisible(){if(!document.hidden){log.visit();sync.schedule();report();}}
 onVisible();status(sync.enabled()?'Синхронизация включена.':'Синхронизация выключена.');
 document.addEventListener('visibilitychange',onVisible);
 window.addEventListener('pageshow',onVisible);
-window.addEventListener('online',()=>sync.schedule(0));
+window.addEventListener('online',()=>{sync.schedule(0);report(0);});
 window.addEventListener('team-vk-ready',()=>sync.reconnect());
-window.addEventListener('leads-clear',()=>{sync.stop();log.clear();status('Синхронизация выключена.');});
-window.addEventListener('leads-action',e=>{log.record(e.detail.kind,e.detail.gid);sync.schedule();});
+window.addEventListener('leads-clear',()=>{sync.stop();log.clear();report(0);status('Синхронизация выключена.');});
+window.addEventListener('leads-action',e=>{log.record(e.detail.kind,e.detail.gid);sync.schedule();report();});
 document.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest('#searchBtn,#cloudRefresh,#runSearch')){log.record('search');sync.schedule();}},true);
 document.getElementById('teamOpen').onclick=()=>{
+ if(manager){openTeam(dialog,window.leadsAccess,personalSettings);return;}
+ personalSettings();
+};
+function personalSettings(){
  log.visit();sync.schedule();
  dialog.innerHTML='<div class="thead"><h2 id="teamTitle">Команда</h2><button aria-label="Закрыть" type="button">×</button></div><p>'+log.label+(manager?' · Руководитель · VK ID '+log.account:log.signed?' · VK '+log.account:' · Без входа через VK')+'</p>'+
- (log.signed?'<h3>Автоматическая синхронизация</h3><p>После включения руководитель GRM Studio увидит ваш VK ID, тип устройства, время входов, поиски, ID сообществ, переходы и статусы. Тексты и переписка не передаются. В панели доступна история за 30 дней. В VK остаются до 48 последних зашифрованных пакетов этой установки. Отключение остановит новые записи.</p><p class="tnote" id="syncState" role="status"></p><button id="enroll" class="tprimary"></button>':'<p>Запустите приложение внутри VK для подключения.</p>')+
- (manager?'<p><a target="_blank" rel="noreferrer" href="https://grm-team-stats.germanfed22.chatgpt.site/">Закрытая панель руководителя</a></p>':'')+
+ (log.signed?'<h3>Автоматическая синхронизация</h3><p>Руководители видят ваше имя, фамилию и VK ID. После включения отчётов им также доступны тип устройства, входы, поиски, ID сообществ, переходы и статусы. Количество обращений и ответов обновляется по вашим отметкам. Тексты и переписка не передаются. В панели доступна история за 30 дней. В VK остаются до 48 последних зашифрованных пакетов этой установки. Отключение остановит новые записи.</p><p class="tnote" id="syncState" role="status"></p><button id="enroll" class="tprimary"></button>':'<p>Запустите приложение внутри VK для подключения.</p>')+
+
  (log.signed?'<details style="margin-top:20px"><summary>Резервная выгрузка</summary><p>Зашифрованный файл содержит журнал за 30 дней и параметры запуска VK. Передавайте только руководителю.</p><button class="tprimary" id="makeReport">Подготовить отчёт</button><div id="teamFile" role="status"></div></details>':'');
  dialog.querySelector('.thead button').onclick=()=>dialog.close();
  const enroll=dialog.querySelector('#enroll');
  if(enroll){
   const show=()=>{enroll.textContent=sync.enabled()?'Отключить синхронизацию':'Включить синхронизацию';status(state);};
-  enroll.onclick=()=>{sync.toggle(!sync.enabled());show();};
+  enroll.onclick=()=>{sync.toggle(!sync.enabled());report(0);show();};
   show();
  }
  dialog.showModal();dialog.scrollTop=0;
