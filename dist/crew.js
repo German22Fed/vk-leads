@@ -17,7 +17,7 @@ export function openTeam(dialog,access,settings){
  <button type="submit" class="tprimary">Создать код</button></form>
  <div class="crew-code" hidden><b></b><input readonly aria-label="Код приглашения">
  <button class="tprimary" data-copy>Скопировать код</button> <button data-hide>Скрыть</button>
- <p>Передайте код лично. Он виден один раз и действует сутки. Сотрудник вводит его в VK Leads со своей страницы и включает отчёты.</p></div>
+ <p>Передайте код лично. Он виден один раз и действует сутки. Сотрудник вставляет его один раз. В дальнейшем VK Leads узнает его страницу автоматически.</p></div>
  <div role="status" class="crew-note"></div>
  <div class="thead"><span class="crew-time">Загружаем…</span><button class="crew-refresh">Обновить</button></div>
  <div class="crew-list"></div><div class="crew-invites"></div>
@@ -39,8 +39,23 @@ export function openTeam(dialog,access,settings){
  $('.thead button').onclick=()=>dialog.close();
  $('[data-hide]').onclick=hideCode;
  $('[data-copy]').onclick=async()=>{
-  try{await navigator.clipboard.writeText(code.value);note.textContent='Код скопирован.';}
-  catch{code.focus();code.select();code.setSelectionRange(0,code.value.length);note.textContent='Код выделен. Выберите «Скопировать».';}
+  const value=code.value;
+  if(!value)return;
+  let copied=false,timer;
+  try{
+   if(globalThis.window?.vkBridge?.send){
+    const reply=await Promise.race([window.vkBridge.send('VKWebAppCopyText',{text:value}),new Promise(resolve=>{timer=setTimeout(resolve,2200);})]);
+    copied=reply?.result===true;
+   }
+  }catch{}finally{clearTimeout(timer);}
+  if(code.value!==value||!active())return;
+  if(!copied)try{await navigator.clipboard.writeText(value);copied=true;}catch{}
+  if(code.value!==value||!active())return;
+  if(!copied){
+   code.focus();code.select();code.setSelectionRange(0,value.length);
+   try{copied=document.execCommand('copy')===true;}catch{}
+  }
+  note.textContent=copied?'Код скопирован.':'Код выделен. Выберите «Скопировать».';
  };
  function card(row){
   const item=node('article','crew-person'),head=node('div','crew-heading'),title=node('div','crew-name');

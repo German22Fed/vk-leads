@@ -1,4 +1,4 @@
-import {openTeam,staffReports} from './crew.js?v=11.69';
+import {openTeam,staffReports} from './crew.js?v=11.70';
 import {recorder} from './team-recorder.js?v=11.59';
 import {syncEngine,isManager} from './team-sync.js?v=11.64.2';
 import {getBridge,launchReady} from './vk-start.js?v=11.57';

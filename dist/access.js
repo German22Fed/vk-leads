@@ -7,8 +7,74 @@ const $=id=>document.getElementById(id);
 const input=$('inviteCode'),button=$('gateSubmit'),note=$('gateNote');
 let token='',lastOK=0,checking=false,loaded=false;
 const desktop=location.protocol==='vkleads:';
-const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.69');
-$('shareLabel').hidden=!launch||owner;
+const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.70');
+const staff=!!launch&&!owner&&!desktop;
+const pasteButton=$('pasteInvite'),pasteHint=$('pasteHint');
+function codeFields(show){
+ $('inviteFields').hidden=!show;
+ input.hidden=!show;input.required=show;
+ $('shareLabel').hidden=!show||!staff;
+ $('accessInfo').hidden=!show;
+ $('gateInfo').hidden=!show;
+ if(!show)pasteHint.textContent='';
+}
+function askForCode(){
+ codeFields(true);
+ if(staff){
+  $('gateHint').textContent='Введите код один раз. В дальнейшем вход с этой страницы VK будет автоматическим. Руководители увидят ваши имя, фамилию и VK ID.';
+  $('gateInfo').textContent='Код действует 24 часа до первого входа.';
+ }
+ button.textContent='Войти';
+}
+// VK, Telegram and mobile keyboards can insert typographic separators.
+function parseInvite(value){
+ const text=String(value||'').slice(0,4096).normalize('NFKC').toUpperCase()
+  .replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'')
+  .replace(/[АВСЕ]/g,c=>({'А':'A','В':'B','С':'C','Е':'E'})[c]);
+ const compact=text.replace(/[\s\u2010-\u2015\u2212-]/g,'');
+ if(/^[A-F0-9]{20}$/.test(compact))return compact;
+ const found=text.match(/(?:^|[^A-Z0-9])(?:[A-F0-9]{4}[\s\u2010-\u2015\u2212-]*){4}[A-F0-9]{4}(?![A-Z0-9])/g);
+ if(found?.length!==1)return '';
+ return found[0].replace(/[^A-F0-9]/g,'');
+}
+function insertInvite(text){
+ const raw=parseInvite(text);
+ if(!raw){pasteHint.textContent='Скопируйте один код целиком — 5 групп по 4 символа.';return false;}
+ input.value=raw.match(/.{4}/g).join('-');
+ pasteHint.textContent='Код вставлен. Нажмите «Войти».';
+ note.textContent='';
+ return true;
+}
+input.onpaste=e=>{
+ const text=e.clipboardData?.getData('text/plain');
+ if(text&&insertInvite(text))e.preventDefault();
+};
+input.oninput=e=>{
+ if(e.isComposing)return;
+ pasteHint.textContent='';
+ if(e.inputType==='insertFromPaste'||input.value.length>24)insertInvite(input.value);
+};
+pasteButton.onclick=async()=>{
+ if(input.hidden||pasteButton.disabled)return;
+ const before=input.value;
+ pasteButton.disabled=true;
+ try{
+  const value=await navigator.clipboard.readText();
+  if(input.hidden||button.disabled||input.value!==before)return;
+  if(value){insertInvite(value);return;}
+ }catch{/* Embedded VK browsers may allow native Paste only. */}
+ finally{pasteButton.disabled=false;}
+ if(input.hidden||button.disabled)return;
+ input.focus();input.select();
+ pasteHint.textContent='Зажмите поле «Код доступа» и выберите «Вставить» в меню телефона. На компьютере нажмите Ctrl+V или ⌘V.';
+};
+codeFields(!launch);
+if(staff){
+ $('gateTitle').textContent='Вход в команду';
+ $('gateHint').textContent='Входим с вашей страницы VK. Если вы уже в команде, код не потребуется.';
+ button.textContent='Повторить вход';
+}
+
 $('openPanel').hidden=desktop||!!launch&&!owner;
 if(!launch){
  $('gateTitle').textContent='Вход руководителя';
@@ -28,12 +94,11 @@ function waitingScreen(){
  waiting=true;
  if(!started)started=Date.now();
  if(!owner){
-  input.value='';input.hidden=true;input.required=false;
-  $('accessForm').querySelector('label').hidden=true;
+  input.value='';codeFields(false);
  }
- $('gateHint').textContent=owner?'Входим с вашей страницы VK. Код не требуется.':'Привязываем приглашение к вашей странице VK.';
+ $('gateHint').textContent=owner?'Входим с вашей страницы VK. Код не требуется.':enrolling?'Привязываем приглашение к вашей странице VK.':'Восстанавливаем доступ с вашей страницы VK. Вводить код не нужно.';
  $('gateInfo').hidden=false;
- $('gateInfo').textContent='Первый вход может занять несколько минут. Проверка продолжится автоматически.';
+ $('gateInfo').textContent='Проверка может занять несколько минут и продолжится автоматически.';
  button.textContent='Проверить сейчас';
  note.textContent='Ожидаем подтверждения VK · '+Math.floor((Date.now()-started)/1000)+' с';
  if(note.style)note.style.color='#3933a0';
@@ -43,7 +108,7 @@ function waitingScreen(){
    if(Date.now()-started>15*60000){
     stopWaiting();note.textContent='VK пока не подтвердил страницу. Попробуйте ещё раз.';return;
    }
-   void login(input.value.trim());
+   void login(input.hidden?'':input.value.trim());
   };
   window.addEventListener('pageshow',again);
   document.addEventListener('visibilitychange',again);
@@ -52,16 +117,11 @@ function waitingScreen(){
 }
 function stopWaiting(){
  waiting=false;started=0;storageProof='';enrolling=false;preferStorage=false;
- if(!owner){
-  input.hidden=false;input.required=true;
-  $('accessForm').querySelector('label').hidden=false;
-  $('gateHint').textContent='Введите код приглашения руководителя.';
-  $('gateInfo').textContent='Код действует 24 часа до первого входа.';
- }
- button.textContent=owner?'Повторить вход':'Войти';
+ if(staff&&!input.hidden)askForCode();
+ button.textContent=input.hidden?'Повторить вход':'Войти';
 }
 
-async function requestAccount(create){
+async function requestAccount(){
  const bridge=await getBridge();
  const send=async(method,params)=>{
   let timeout;
@@ -74,9 +134,9 @@ async function requestAccount(create){
  const now=Date.now();
  if(typeof current==='string'&&/^\d{13}\.[0-9a-f]{64}$/.test(current)){
   const age=now-Number(current.slice(0,13));
-  if(age>=0&&age<29*86400000)return current;
+  if(age>=-120000&&age<29*86400000)return current;
  }
- if(!create)return '';
+ // Only the server can authorize an existing member after VK verifies this new value.
  const value=now+'.'+Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
  const saved=await send('VKWebAppStorageSet',{key,value});
  if(!saved?.result)throw Error();
@@ -150,8 +210,9 @@ async function recheck(){
 async function login(code){
  button.disabled=true;if(!waiting)note.textContent='Проверяем доступ…';
  try{
-  code=code.normalize('NFKC').replace(/[\s\u200b-\u200f\u2010-\u2015\u2212\ufeff-]/g,'');
-  if(code&&!/^[a-f0-9]{20}$/i.test(code)){
+  const provided=!!code;
+  code=parseInvite(code);
+  if(provided&&!code){
    note.textContent='Проверьте код. Нужно 5 групп по 4 символа, цифры и латинские буквы A–F.';return;
   }
   if(code)enrolling=true;
@@ -163,17 +224,21 @@ async function login(code){
    preferStorage=!owner;
    if(!storageProof){
     note.textContent=owner?'Открываем рабочее пространство…':'Проверяем приглашение…';
-    try{storageProof=await requestAccount(owner||!!code);}
+    try{storageProof=await requestAccount();}
     catch{stopWaiting();note.textContent='Хранилище VK временно недоступно. Откройте приложение внутри VK и повторите вход.';return;}
    }
-   if(!storageProof){note.textContent='';return;}
    const attempt=owner?{launch:data.launch,storageProof}:{...data,staffProof:storageProof};
    ({r,result}=await submit(attempt));
    if(r.status===409){preferStorage=false;({r,result}=await submit(data));}
    if(r.status===425){waitingScreen();return;}
-   if(!r.ok)stopWaiting();
+   if(!r.ok&&r.status<500){
+    if(r.status===401&&!code){waiting=false;started=0;enrolling=false;}
+    else stopWaiting();
+   }
   }
   if(!r.ok){
+   if(staff&&r.status===401&&!code){askForCode();note.textContent='';return;}
+   if(staff&&code)askForCode();
    note.textContent=r.status===401&&!code?'':result.error||'Вход отклонён.';return;
   }
 
@@ -183,7 +248,8 @@ async function login(code){
    note.textContent='Сервер не подтвердил роль для этой страницы. Заново откройте приложение в VK.';return;
   }
   storageProof='';started=0;waiting=false;if(attemptTimer)clearInterval(attemptTimer);
-  token=result.token;lastOK=Date.now();input.value='';
+  token=result.token;lastOK=Date.now();input.value='';codeFields(false);
+  $('gateHint').textContent='Доступ подтверждён. Загружаем ленту…';
   const invoke=async(route,body)=>{
    const {r:response,result:out}=await request(route,{...body,token},16000);
    if(!response.ok)throw Object.assign(Error('request'),{notice:out.error});
@@ -196,7 +262,7 @@ async function login(code){
   await team();
   await window.leadsAccess.profileReady;
   if(result.staff&&enrolling&&$('shareStats').checked)window.dispatchEvent(new Event('leads-enrolled'));
-  await import('./app.js?v=11.69');
+  await import('./app.js?v=11.70');
   loaded=true;document.body.classList.remove('locked');
   window.addEventListener('pagehide',()=>{document.body.classList.add('locked');document.querySelectorAll('dialog[open]').forEach(d=>d.close());});
   window.addEventListener('pageshow',recheck);
@@ -205,9 +271,9 @@ async function login(code){
  }catch(e){
   if(token){note.textContent='Не удалось загрузить приложение. Обновите страницу.';button.onclick=()=>location.reload();return;}
   const reason=e?.notice||'Телефон не смог подключиться к серверу входа.';
-  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':owner?'Повторить вход':'Войти')+'». Версия 11.69';
+  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.70';
  }
  finally{button.disabled=false;}
 }
-$('accessForm').onsubmit=e=>{e.preventDefault();if(!button.disabled&&!loaded)void login(input.value.trim());};
+$('accessForm').onsubmit=e=>{e.preventDefault();if(!button.disabled&&!loaded)void login(input.hidden?'':input.value.trim());};
 void login('');

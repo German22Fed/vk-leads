@@ -8,7 +8,11 @@ body.locked>:not(#accessGate):not(#teamDialog),body:not(.locked)>#accessGate,#ac
 #accessForm p,#accessForm small{color:#57637d;font-size:14px;line-height:1.5;display:block;margin:10px 0 20px}
 #accessForm label{font-size:14px;font-weight:650}
 #accessForm input,#accessForm button{box-sizing:border-box;display:block;width:100%;margin-top:10px;font-size:16px;border-radius:11px;padding:13px 10px;height:auto}
-#inviteCode{border:1px solid #b9c3d9;text-transform:uppercase;font-family:monospace}
+#accessForm #inviteCode{border:1px solid #b9c3d9;text-transform:uppercase;font:500 16px/1.35 ui-monospace,monospace;letter-spacing:0;touch-action:auto;-webkit-touch-callout:default;-webkit-user-select:text;user-select:text;caret-color:#4338ca}
+#accessForm #pasteInvite{background:#eeedff;color:#4136b8;border:0;cursor:pointer;font-weight:600;min-height:44px}
+#pasteHint{font-size:13px;line-height:1.4;color:#495977}
+#pasteHint:not(:empty){margin-top:8px}
+.crew-code input[readonly]{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text;touch-action:auto}
 #accessForm input:focus{outline:2px solid #6259ec;outline-offset:1px}
 #gateNote{margin:12px 0;color:#9a3434;font-size:14px}
 #accessForm small{margin-bottom:0;font-size:13px}
