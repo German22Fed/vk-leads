@@ -121,7 +121,7 @@ function stopWaiting(){
  button.textContent=input.hidden?'Повторить вход':'Войти';
 }
 
-async function requestAccount(){
+async function requestAccount(create=true){
  const bridge=await getBridge();
  const send=async(method,params)=>{
   let timeout;
@@ -136,6 +136,7 @@ async function requestAccount(){
   const age=now-Number(current.slice(0,13));
   if(age>=-120000&&age<29*86400000)return current;
  }
+ if(!create)return '';
  // Only the server can authorize an existing member after VK verifies this new value.
  const value=now+'.'+Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
  const saved=await send('VKWebAppStorageSet',{key,value});
@@ -152,6 +153,7 @@ function device(){
  return d;
 }
 function lock(){
+ if(accessViaVK)closeVK();
  token='';document.body.classList.add('locked');
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
  location.reload();
@@ -234,6 +236,8 @@ async function submit(body){
    }
   }catch(e){
    if(e?.timeout||e?.notice===undefined){
+    const alternate=await tryVK(body);
+    if(alternate)return alternate;
     preferXHR=!preferXHR;
     if(attempt===3||window.navigator?.onLine===false)throw Object.assign(Error(),{network:true});
    }
@@ -243,7 +247,71 @@ async function submit(body){
   await new Promise(resolve=>setTimeout(resolve,attempt*850));
  }
 }
+let accessViaVK=null,expireTimer,renewTimer,rescueTried=false;
+function closeVK(){
+ accessViaVK?.close();accessViaVK=null;
+ clearTimeout(expireTimer);clearTimeout(renewTimer);
+ const banner=$('vkRoute');if(banner)banner.hidden=true;
+}
+function watchVK(session){
+ if(session!==accessViaVK)return;
+ clearTimeout(expireTimer);
+ const expire=()=>{
+  if(session!==accessViaVK)return;
+  if(session.remaining()<=0)lock();
+  else expireTimer=setTimeout(expire,session.remaining()+1);
+ };
+ expire();
+ if(session!==accessViaVK)return;
+ renewTimer=setTimeout(async()=>{
+  if(session!==accessViaVK)return;
+  try{
+   await session.renew();
+   if(session!==accessViaVK)return;
+   lastOK=Date.now();watchVK(session);
+  }catch{if(session===accessViaVK&&session.remaining()<=0)lock();}
+ },Math.min(2200,Math.max(0,session.remaining()-15000)));
+}
+async function tryVK(body){
+ if(!staff||body.code||token||waiting||enrolling||rescueTried||!input.hidden||window.navigator?.onLine===false)return;
+ rescueTried=true;
+ const id=launch.get('vk_user_id'),age=Date.now()-Number(launch.get('vk_ts'))*1000;
+ if(!Number.isFinite(age)||age< -120000||age>43200000)return;
+ try{
+  const proof=body.staffProof||storageProof||await requestAccount(false);
+  if(!proof)return;
+  storageProof=proof;
+  note.textContent='Проверяем доступ через VK. Оставьте приложение открытым до 30 секунд.';
+  const {openVK}=await import('./vk-recovery.js?v=11.73');
+  const session=await openVK(await getBridge(),id,proof);
+  if(session.remaining()<=0){session.close();return;}
+  return {r:{ok:true,status:200},result:{staff:true,membership:session.membership},session};
+ }catch{return;}
+}
+async function reconnect(session){
+ const payload={launch:launch.toString()};
+ let response=await request('/login',payload,5000);
+ if(response.r.status===409&&session===accessViaVK){
+  const staffProof=await requestAccount(false);
+  if(!staffProof)return;
+  response=await request('/login',{...payload,staffProof},5000);
+ }
+ if(session!==accessViaVK)return;
+ const {r,result}=response;
+ if(r.status>=500||r.status===429||r.status===425)return;
+ if(!r.ok||result.staff!==true||result.managerId!=null||result.membership!==session.membership)return lock();
+ token=result.token;lastOK=Date.now();closeVK();
+ if(loaded)document.body.classList.remove('locked');
+}
 async function recheck(){
+ if(accessViaVK){
+  if(accessViaVK.remaining()<=0)return lock();
+  if(loaded)document.body.classList.remove('locked');
+  if(checking||document.hidden)return;
+  checking=true;
+  try{await reconnect(accessViaVK);}catch{}finally{checking=false;}
+  return;
+ }
  if(!token||checking||document.hidden)return;
  checking=true;
  try{
@@ -272,6 +340,7 @@ if(staff){
  document.addEventListener('visibilitychange',recover);
 }
 async function login(code){
+ rescueTried=false;
  if(retryTimer!==undefined){clearTimeout(retryTimer);retryTimer=undefined;}
  recovering=false;
  button.disabled=true;if(!waiting)note.textContent='Проверяем доступ…';
@@ -285,7 +354,7 @@ async function login(code){
   const data=launch?{launch:launch.toString(),code}:{local:true,device:device(),code};
   if(note.style)note.style.color='';
   // Once the server requests VK Storage, avoid a second trip on each poll.
-  let {r,result}=preferStorage?{r:{status:409}}:await submit(data);
+  let {r,result,session}=preferStorage?{r:{status:409}}:await submit(data);
   if(r.status===409&&launch&&!desktop){
    preferStorage=!owner;
    if(!storageProof){
@@ -294,8 +363,8 @@ async function login(code){
     catch{stopWaiting();note.textContent='Хранилище VK временно недоступно. Откройте приложение внутри VK и повторите вход.';return;}
    }
    const attempt=owner?{launch:data.launch,storageProof}:{...data,staffProof:storageProof};
-   ({r,result}=await submit(attempt));
-   if(r.status===409){preferStorage=false;({r,result}=await submit(data));}
+   ({r,result,session}=await submit(attempt));
+   if(r.status===409){preferStorage=false;({r,result,session}=await submit(data));}
    if(r.status===425){waitingScreen();return;}
    if(!r.ok&&r.status<500){
     if(r.status===401&&!code){waiting=false;started=0;enrolling=false;}
@@ -308,15 +377,22 @@ async function login(code){
    note.textContent=r.status===401&&!code?'':result.error||'Вход отклонён.';return;
   }
 
-  if(!/^[a-f0-9]{64}$/.test(result.token))throw Error();
+  if(!session&&!/^[a-f0-9]{64}$/.test(result.token))throw Error();
   const managerId=result.managerId;
   if(launch&&(owner?(result.staff!==false||managerId!==launch.get('vk_user_id')):result.staff!==true||managerId!=null)){
    note.textContent='Сервер не подтвердил роль для этой страницы. Заново откройте приложение в VK.';return;
   }
   storageProof='';started=0;waiting=false;if(attemptTimer)clearInterval(attemptTimer);
-  token=result.token;lastOK=Date.now();input.value='';codeFields(false);
+  token=result.token||'';lastOK=Date.now();input.value='';codeFields(false);
+  if(session){
+   accessViaVK=session;
+   $('vkRoute').hidden=false;
+   watchVK(session);
+   if(!accessViaVK)return;
+  }
   $('gateHint').textContent='Доступ подтверждён. Загружаем ленту…';
   const invoke=async(route,body)=>{
+   if(!token)throw Error('offline');
    const {r:response,result:out}=await request(route,{...body,token},16000);
    if(!response.ok)throw Object.assign(Error('request'),{notice:out.error});
    return out;
@@ -324,11 +400,12 @@ async function login(code){
   window.leadsAccess={managerId,firstName:result.firstName,membership:result.membership,
    board:managerId?body=>invoke('/team',body):null,
    activity:result.staff?body=>invoke('/activity',body):null,
-   prefix:result.staff||launch?.get('vk_user_id')==='200001135035'?'staff.'+launch.get('vk_user_id')+'.':'',url:api+'/feed',cache:null,fallbackUrls:[],timeoutMs:24000,fetchImpl:(_,opts)=>post('/feed',{token},opts?.signal)};
+   prefix:result.staff||launch?.get('vk_user_id')==='200001135035'?'staff.'+launch.get('vk_user_id')+'.':'',url:api+'/feed',cache:null,fallbackUrls:[],timeoutMs:24000,fetchImpl:(_,opts)=>accessViaVK?accessViaVK.feed():post('/feed',{token},opts?.signal)};
   await team();
   await window.leadsAccess.profileReady;
   if(result.staff&&enrolling&&$('shareStats').checked)window.dispatchEvent(new Event('leads-enrolled'));
   await import('./app.js?v=11.70');
+  if(!token&&(!accessViaVK||accessViaVK.remaining()<=0))return lock();
   loaded=true;document.body.classList.remove('locked');
   window.addEventListener('pagehide',()=>{document.body.classList.add('locked');document.querySelectorAll('dialog[open]').forEach(d=>d.close());});
   window.addEventListener('pageshow',recheck);
@@ -336,16 +413,16 @@ async function login(code){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(Date.now()-lastOK>65000)document.body.classList.add('locked');void recheck();}});
   setInterval(recheck,30000);
  }catch(e){
-  if(token){note.textContent='Не удалось загрузить приложение. Обновите страницу.';button.onclick=()=>location.reload();return;}
+  if(token||accessViaVK){note.textContent='Не удалось загрузить приложение. Обновите страницу.';button.onclick=()=>location.reload();return;}
   if(staff&&!code&&!waiting&&input.hidden&&(e?.network||e?.unavailable)){
    waitForNetwork();
    $('gateHint').textContent='Если вы уже входили с этой страницы VK, повторно вводить код не нужно.';
    note.textContent=(e.notice|| (window.navigator?.onLine===false?'Нет соединения с интернетом.':'Сервер входа недоступен. Попробуйте переключиться между Wi-Fi и мобильным интернетом.'))+
-    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.72';
+    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.73';
    return;
   }
   const reason=e?.notice||(e?.network?'Не удалось связаться с сервером входа.':'Не удалось завершить вход в VK.');
-  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.72';
+  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.73';
  }
  finally{button.disabled=false;}
 }
