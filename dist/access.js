@@ -156,9 +156,48 @@ function lock(){
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
  location.reload();
 }
+// Both transports use the same gate, without browser cookies or persistent tokens.
+// Never replay a team mutation or an explicit server denial.
+let preferXHR=false;
+function mobilePost(url,data,signal){
+ return new Promise((resolve,reject)=>{
+  const xhr=new XMLHttpRequest();
+  const fail=()=>reject(TypeError('network'));
+  const cancel=()=>{xhr.abort();reject(Error('aborted'));};
+  xhr.open('POST',url,true);
+  xhr.withCredentials=false;
+  xhr.timeout=24000;
+  xhr.responseType='arraybuffer';
+  xhr.setRequestHeader('Content-Type','text/plain;charset=UTF-8');
+  xhr.onload=()=>{
+   if(!xhr.status||xhr.responseURL!==url){fail();return;}
+   try{
+    resolve(new Response(xhr.status===204?null:xhr.response,{status:xhr.status,
+     headers:{'content-type':xhr.getResponseHeader('content-type')||'application/json'}}));
+   }catch{fail();}
+  };
+  xhr.onerror=xhr.ontimeout=xhr.onabort=fail;
+  xhr.onloadend=()=>signal?.removeEventListener('abort',cancel);
+  if(signal?.aborted){cancel();return;}
+  signal?.addEventListener('abort',cancel,{once:true});
+  try{xhr.send(data);}catch{xhr.onloadend();fail();}
+ });
+}
 async function post(route,body,signal){
  const media=desktop?'application/json':'text/plain;charset=UTF-8';
- const r=await fetch(api+route,{method:'POST',body:JSON.stringify(body),headers:{'content-type':media},credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal});
+ const data=JSON.stringify(body),url=api+route;
+ const normal=()=>fetch(url,{method:'POST',body:data,headers:{'content-type':media},credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal});
+ const alternate=()=>mobilePost(url,data,signal);
+ const canSwitch=!!launch&&!desktop&&typeof XMLHttpRequest==='function'&&typeof Response==='function'&&
+  (route==='/check'||route==='/feed'||(route==='/login'&&!body.code));
+ const firstXHR=canSwitch&&preferXHR;
+ let r;
+ try{r=await (firstXHR?alternate:normal)();}
+ catch(error){
+  if(!canSwitch||signal?.aborted||error?.name==='AbortError')throw error;
+  r=await (firstXHR?normal:alternate)();
+  preferXHR=!firstXHR;
+ }
  if(route!=='/login'&&(r.status===401||r.status===403))lock();
  return r;
 }
@@ -180,7 +219,7 @@ async function request(route,body,ms){
  if(!ctrl)return task();
  try{
   return await Promise.race([task(),new Promise((_,reject)=>{
-   timer=setTimeout(()=>{reject(Object.assign(Error(),{notice:'Сервер входа не ответил вовремя.'}));ctrl.abort();},ms);
+   timer=setTimeout(()=>{reject(Object.assign(Error(),{timeout:true,notice:'Сервер входа не ответил вовремя.'}));ctrl.abort();},ms);
   })]);
  }finally{clearTimeout(timer);}
 }
@@ -188,8 +227,16 @@ async function submit(body){
  for(let attempt=1;attempt<=3;attempt++){
   try{
    const out=await request('/login',body,12000);
-   if(out.r.status<500||attempt===3)return out;
+   if(out.r.status<500)return out;
+   if(attempt===3){
+    if(staff&&!body.code&&!waiting)throw Object.assign(Error(),{unavailable:true,notice:'Сервис входа временно недоступен.'});
+    return out;
+   }
   }catch(e){
+   if(e?.timeout||e?.notice===undefined){
+    preferXHR=!preferXHR;
+    if(attempt===3||window.navigator?.onLine===false)throw Object.assign(Error(),{network:true});
+   }
    if(attempt===3)throw e;
   }
   note.textContent='Восстанавливаем связь… Попытка '+(attempt+1)+' из 3';
@@ -207,7 +254,26 @@ async function recheck(){
  }catch{if(Date.now()-lastOK>65000)lock();}
  finally{checking=false;}
 }
+// Retry only an interrupted automatic login. Never post an invitation on a timer.
+let retryTimer,recovering=false,retries=0;
+function recover(){
+ if(!recovering||button.disabled||document.hidden||token||loaded||waiting||!input.hidden||window.navigator?.onLine===false)return;
+ void login('');
+}
+function waitForNetwork(){
+ recovering=true;
+ if(retries<2&&window.navigator?.onLine!==false){
+  retryTimer=setTimeout(recover,[12000,25000][retries++]);
+ }
+}
+if(staff){
+ window.addEventListener('online',recover);
+ window.addEventListener('pageshow',recover);
+ document.addEventListener('visibilitychange',recover);
+}
 async function login(code){
+ if(retryTimer!==undefined){clearTimeout(retryTimer);retryTimer=undefined;}
+ recovering=false;
  button.disabled=true;if(!waiting)note.textContent='Проверяем доступ…';
  try{
   const provided=!!code;
@@ -244,7 +310,7 @@ async function login(code){
 
   if(!/^[a-f0-9]{64}$/.test(result.token))throw Error();
   const managerId=result.managerId;
-  if(launch&&(owner?(result.staff!==false||managerId!==launch.get('vk_user_id')):result.staff!==true)){
+  if(launch&&(owner?(result.staff!==false||managerId!==launch.get('vk_user_id')):result.staff!==true||managerId!=null)){
    note.textContent='Сервер не подтвердил роль для этой страницы. Заново откройте приложение в VK.';return;
   }
   storageProof='';started=0;waiting=false;if(attemptTimer)clearInterval(attemptTimer);
@@ -266,14 +332,22 @@ async function login(code){
   loaded=true;document.body.classList.remove('locked');
   window.addEventListener('pagehide',()=>{document.body.classList.add('locked');document.querySelectorAll('dialog[open]').forEach(d=>d.close());});
   window.addEventListener('pageshow',recheck);
+  window.addEventListener('online',recheck);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(Date.now()-lastOK>65000)document.body.classList.add('locked');void recheck();}});
   setInterval(recheck,30000);
  }catch(e){
   if(token){note.textContent='Не удалось загрузить приложение. Обновите страницу.';button.onclick=()=>location.reload();return;}
-  const reason=e?.notice||'Телефон не смог подключиться к серверу входа.';
-  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.71';
+  if(staff&&!code&&!waiting&&input.hidden&&(e?.network||e?.unavailable)){
+   waitForNetwork();
+   $('gateHint').textContent='Если вы уже входили с этой страницы VK, повторно вводить код не нужно.';
+   note.textContent=(e.notice|| (window.navigator?.onLine===false?'Нет соединения с интернетом.':'Сервер входа недоступен. Попробуйте переключиться между Wi-Fi и мобильным интернетом.'))+
+    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.72';
+   return;
+  }
+  const reason=e?.notice||(e?.network?'Не удалось связаться с сервером входа.':'Не удалось завершить вход в VK.');
+  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.72';
  }
  finally{button.disabled=false;}
 }
-$('accessForm').onsubmit=e=>{e.preventDefault();if(!button.disabled&&!loaded)void login(input.hidden?'':input.value.trim());};
+$('accessForm').onsubmit=e=>{e.preventDefault();if(!button.disabled&&!loaded){retries=0;void login(input.hidden?'':input.value.trim());}};
 void login('');
