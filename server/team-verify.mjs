@@ -57,3 +57,53 @@ export async function verifyTeam(service,now,request=fetch){
  }catch{/* First pass publishes the proof. A failed relay never blocks new leads. */}
  return {day,checks:[digest(proof),digest(auth(service,day+1))]};
 }
+
+// In memory only. The VK client asks via a per-account nonce when HTTPS to
+// the gate fails. We never write a login token, employee list or reply to Git.
+export async function exchangeVK(service,seen,request=fetch,clock=Date.now){
+ const relay=async body=>{
+  const proof=auth(service,Math.floor(clock()/86400000));
+  const r=await request(gate,{method:'POST',headers:{authorization:'Bearer '+proof,'content-type':'application/json'},
+   body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(9000)});
+  if(!r.ok)throw Error('gate');
+  return r.json();
+ };
+ const {people}=await relay({action:'vkMembers'});
+ const ids=[...new Set(people.filter(valid))].slice(0,30);
+ for(const id of seen.keys())if(!ids.includes(id))seen.delete(id);
+ let sent=0,failed=0;
+ for(const id of ids){
+  try{
+   const rows=await vk(service,'storage.get',{user_id:id,keys:'vl73_request,vl67_staff'},request);
+   const get=k=>rows.find(r=>r.key===k)?.value;
+   const challenge=get('vl73_request'),marker=get('vl67_staff');
+   if(!/^\d{13}\.[a-f0-9]{32}$/.test(challenge)||seen.get(id)===challenge||!/^\d{13}\.[a-f0-9]{64}$/.test(marker))continue;
+   const age=clock()-Number(challenge.slice(0,13)),old=clock()-Number(marker.slice(0,13));
+   if(age>28000||age< -120000||old>30*86400000||old< -120000)continue;
+   const {value}=await relay({action:'vkReply',id,challenge,stamp:digest('staff:'+id+':'+marker)});
+   if(typeof value!=='string'||value.length>900||!/^[-A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/.test(value))throw Error();
+   const ok=await vk(service,'storage.set',{user_id:id,key:'vl73_reply',value},request);
+   if(ok!==1)throw Error();
+   sent++;seen.set(id,challenge);
+  }catch{failed++;}
+ }
+ return {sent,failed};
+}
+export function runVKExchange(service){
+ let timer,stopped=false,started=false;
+ const seen=new Map();
+ async function run(){
+  let pause=6500;
+  try{
+   const {sent,failed}=await exchangeVK(service,seen);
+   if(!started||sent||failed)console.log(failed?'VK sign-in relay: incomplete':sent?'VK sign-in relay: reply delivered':'VK sign-in relay: available');
+   started=true;
+  }catch{
+   if(started)console.log('VK sign-in relay unavailable');
+   started=false;pause=15000;
+  }
+  if(!stopped)timer=setTimeout(run,pause);
+ }
+ void run();
+ return ()=>{stopped=true;clearTimeout(timer);};
+}

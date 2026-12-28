@@ -49,15 +49,32 @@ export async function saveCheckpoint({run=exec,sleep=pause}={}){
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  let stage='initialization';
+  let stage='initialization',stop;
   try{
+    if(process.env.GITHUB_ACTIONS==='true'&&process.env.VK_SERVICE_TOKEN){
+      const {runVKExchange}=await import('./team-verify.mjs');
+      const {normalizeAccessToken}=await import('./vk.mjs');
+      stop=runVKExchange(normalizeAccessToken(process.env.VK_SERVICE_TOKEN));
+    }
     await exec('git',['config','user.name','VK Leads Collector']);
     await exec('git',['config','user.email','41898282+github-actions[bot]@users.noreply.github.com']);
     const result=await watchCollector({minutes:Number(process.env.MONITOR_MINUTES||50),
-      collect:async()=>{stage='VK collection';await exec(process.execPath,['server/run-continuous.mjs'],{timeout:15*60000,maxBuffer:1024*1024});stage='snapshot preparation';},
-      heartbeat:async health=>{const file='dist/community-feed.json';const feed=JSON.parse(await readFile(file,'utf8'));feed.monitor=health;await writeFile(file+'.tmp',JSON.stringify(feed));await rename(file+'.tmp',file);},
+      collect:async()=>{
+        stage='VK collection';
+        const cycle=()=>exec(process.execPath,['server/run-continuous.mjs'],{timeout:15*60000,maxBuffer:1024*1024});
+        try{await cycle();}catch(e){
+          // Retry only an ordinary exit after a failed VK cycle. Never publish
+          // its unsealed work tree, nor retry a timed out or interrupted child.
+          if(e.code!==1||!e.stderr?.includes('Сбор не завершён'))throw e;
+          console.warn('Interrupted VK cycle. Retrying once in 30 seconds.');
+          await pause(30000);await cycle();
+        }
+        stage='snapshot preparation';
+      },
+      heartbeat:async health=>{const file='dist/community-feed.json';const feed=JSON.parse(await readFile(file,'utf8'));if(process.env.GITHUB_ACTIONS==='true'&&feed.protected!==1)throw Error('Missing sealed feed');feed.monitor=health;await writeFile(file+'.tmp',JSON.stringify(feed));await rename(file+'.tmp',file);},
       publish:async()=>{stage='GitHub publication';await saveCheckpoint();console.log('Verified feed and checkpoint published.');}
     });
     console.log(`Monitoring session finished: ${result.passes} passes.`);
   }catch{console.error(`Monitoring stopped during ${stage}. Last published checkpoint is preserved.`);process.exitCode=1;}
+  finally{stop?.();}
 }
