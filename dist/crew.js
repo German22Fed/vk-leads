@@ -12,14 +12,14 @@ export function openTeam(dialog,access,settings){
  <div class="crew-meta">Руководитель · VK ID ${access.managerId}</div>
  <div class="tbar crew-period" aria-label="Период"><button data-days="1" aria-pressed="true">Сегодня</button><button data-days="7" aria-pressed="false">7 дней</button><button data-days="30" aria-pressed="false">30 дней</button></div>
  <div class="crew-counts"><div>Сотрудники<b>—</b></div><div>Кому написали<b>—</b></div><div>Ответили<b>—</b></div></div>
- <button class="tprimary crew-add" aria-expanded="false">＋ Добавить сотрудника</button>
+ <div class="crew-health" hidden></div><button class="tprimary crew-add" aria-expanded="false">＋ Добавить сотрудника</button>
  <form hidden><label>Имя или подпись приглашения<input maxlength="60" required autocomplete="off" placeholder="Например, Анна Смирнова"></label>
  <button type="submit" class="tprimary">Создать код</button></form>
  <div class="crew-code" hidden><b></b><input readonly aria-label="Код приглашения">
  <button class="tprimary" data-copy>Скопировать код</button> <button data-hide>Скрыть</button>
  <p>Передайте код лично. Он виден один раз и действует сутки. Сотрудник вставляет его один раз. В дальнейшем VK Leads узнает его страницу автоматически.</p></div>
  <div role="status" class="crew-note"></div>
- <div class="thead"><span class="crew-time">Загружаем…</span><button class="crew-refresh">Обновить</button></div>
+ <div class="crew-guide">Автообновление каждые 20 секунд. Переход в чат учитывается отдельно. Для учёта отправки сотрудник нажимает «Да, отправлено» или «Уже написал».</div><div class="thead"><span class="crew-time">Загружаем…</span><button class="crew-refresh">Обновить</button></div>
  <div class="crew-list"></div><div class="crew-invites"></div>
  <details><summary>Как считаются результаты</summary><p>По московскому времени. «Кому написали» учитывает уникальные сообщества с отметкой «Написал» или успешной отправкой через API. «Ответили» учитывает отметки ответа, интереса и заказа. «Переходы к чату» показывает, для скольких сообществ сотрудник нажал кнопку перехода. Это отдельный показатель. Повторные переходы к одному сообществу за период считаются один раз. Тексты переписок не читаются.</p><p>Общий итог суммирует показатели сотрудников. При отключённых отчётах видны только ранее переданные результаты. Прочерк означает, что отчётов ещё нет.</p></details>
  </section>`;
@@ -90,11 +90,11 @@ export function openTeam(dialog,access,settings){
   if(row.person){
    const stats=node('div','crew-results');
    for(const [text,n] of [['Написали',row.sent],['Ответили',row.replied]]){
-    const part=node('span','',text+' ');part.append(node('b','',row.synced?n:'—'));stats.append(part);
+    const part=node('span','',text+' ');part.append(node('b','',hasData(row)?n:'—'));stats.append(part);
    }
-   const caption=!row.synced?'Пока нет отчётов':row.sharing?'Последний отчёт · '+date(row.synced)+' МСК':'Отчёты выключены';
+   const caption=!row.synced?'Пока нет отчётов':row.sharing?'Отчёты включены · связь '+date(row.synced)+' МСК':'Отчёты выключены · '+date(row.synced)+' МСК';
    const details=node('div','crew-breakdown');
-   if(row.synced){
+   if(hasData(row)){
     details.append(node('span','','Переходы к чату · '+(row.drafts??'—')),node('span','','Подтвердил VK · '+(row.api??'—')),node('span','','Отметил сотрудник · '+Math.max(0,row.sent-(row.api||0))));
     if(row.lastSent)details.append(node('span','','Последняя отправка · '+date(row.lastSent)+' МСК'));
    }
@@ -103,16 +103,26 @@ export function openTeam(dialog,access,settings){
   }
   return item;
  }
+ function hasData(row){
+  return !!(row.synced&&(row.sharing||row.sent||row.replied||row.drafts));
+ }
  function render(data){
   if(shownId&&!data.people.some(p=>p.id===shownId&&!p.person))hideCode();
   const employees=data.people.filter(x=>x.person),pending=data.people.filter(x=>!x.person);
-  const sum=k=>employees.some(x=>x.synced)?employees.reduce((v,p)=>v+p[k],0):'—';
+  const sum=k=>employees.some(hasData)?employees.reduce((v,p)=>v+(p[k]||0),0):'—';
+  const reporting=employees.filter(p=>p.sharing&&p.synced).length;
+  const health=$('.crew-health');
+  health.hidden=!employees.length;
+  health.classList.toggle('partial',reporting<employees.length);
+  health.textContent='Отчёты включены у '+reporting+' из '+employees.length+'. '+
+    (reporting<employees.length?'Данные неполные. Попросите сотрудников нажать «Включить отчёты» над лентой сообществ. Для прошлых отметок нужно выбрать передачу истории.':'')+
+    (employees.some(hasData)?' Переходы к чатам · '+sum('drafts'):'');
   [employees.length,sum('sent'),sum('replied')].forEach((value,i)=>counts[i].textContent=value);
   const list=$('.crew-list'),invites=$('.crew-invites');
   list.replaceChildren(...employees.map(card));invites.replaceChildren();
   if(!employees.length)list.append(node('p','tnote','Сотрудники появятся здесь после первого входа по коду.'));
   if(pending.length)invites.append(node('h3','','Приглашения · '+pending.length),...pending.map(card));
-  $('.crew-time').textContent='Обновлено в '+date(data.at,false)+' МСК';
+  $('.crew-time').textContent='Панель обновлена в '+date(data.at,false)+' МСК';
  }
  async function load(action='list',extra={},quiet=false){
   if(busy||!active())return;
@@ -162,32 +172,42 @@ export function openTeam(dialog,access,settings){
  dialog.addEventListener('close',()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);hideCode();root.remove();},{once:true});
 }
 
+export function workEvent(e){
+ return Number.isSafeInteger(e.gid)&&e.gid>0&&e.gid<1e12&&['manual','api','draft','replied','interested','client','reset'].includes(e.kind);
+}
 // Send only work statuses after opt-in. Pending records survive a network failure.
 export function staffReports(log,sync,access,notify){
  if(!access?.activity||!access.membership)return ()=>{};
  const cursor='crewCursor.'+access.membership;
+ const historyKey='crewHistory.'+access.membership;
  let timer,running=false,dirty=false;
  function schedule(ms=400){
   dirty=true;
+  if(ms===0&&timer){clearTimeout(timer);timer=null;}
   if(!running&&!timer)timer=setTimeout(()=>{timer=null;void flush();},ms);
  }
  async function flush(){
   running=true;dirty=false;
   try{
    const sharing=sync.enabled(),from=log.get('syncFrom');
-   const events=sharing?log.events().filter(e=>e.at>=from&&['manual','api','draft','replied','interested','client','reset'].includes(e.kind)):[];
+   const history=sharing&&log.get(historyKey)===from;
+   const events=sharing?log.events().filter(e=>(history||e.at>=from)&&workEvent(e)):[];
    const last=log.get(cursor);
-   const start=last&&last.from===from?events.findIndex(e=>e.eid===last.eid)+1:0;
+   const start=last&&last.from===from&&!!last.history===history?events.findIndex(e=>e.eid===last.eid)+1:0;
    let pos=start;
    do{
     const batch=events.slice(pos,pos+100);
     await access.activity({sharing,events:batch});
-    if(sync.enabled()!==sharing||log.get('syncFrom')!==from){dirty=true;break;}
-    if(batch.length)log.put(cursor,{from,eid:batch.at(-1).eid});
+    if(sync.enabled()!==sharing||log.get('syncFrom')!==from||(sharing&&history!==(log.get(historyKey)===from))){dirty=true;break;}
+    if(batch.length)log.put(cursor,{from,history,eid:batch.at(-1).eid});
     pos+=batch.length;
    }while(pos<events.length);
-   if(sharing)notify('Отчёт передан руководителям.');
-  }catch{notify('Отчёт пока не доставлен. Повторим автоматически.');running=false;schedule(12000);return;}
+   if(sharing&&!dirty)notify('Отчёт принят · '+date(Date.now(),false)+' МСК','ok');
+  }catch{
+   running=false;
+   if(sync.enabled())notify('Отчёт в очереди. Повторим автоматически.','pending');
+   schedule(dirty?0:12000);return;
+  }
   running=false;if(dirty)schedule();
  }
  return schedule;

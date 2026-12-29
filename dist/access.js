@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const input=$('inviteCode'),button=$('gateSubmit'),note=$('gateNote');
 let token='',lastOK=0,checking=false,loaded=false;
 const desktop=location.protocol==='vkleads:';
-const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.71');
+const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.75');
 const staff=!!launch&&!owner&&!desktop;
 const pasteButton=$('pasteInvite'),pasteHint=$('pasteHint');
 function codeFields(show){
@@ -188,10 +188,10 @@ function mobilePost(url,data,signal){
 async function post(route,body,signal){
  const media=desktop?'application/json':'text/plain;charset=UTF-8';
  const data=JSON.stringify(body),url=api+route;
- const normal=()=>fetch(url,{method:'POST',body:data,headers:{'content-type':media},credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal});
+ const normal=()=>fetch(url,{method:'POST',body:data,keepalive:route==='/activity',headers:{'content-type':media},credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal});
  const alternate=()=>mobilePost(url,data,signal);
  const canSwitch=!!launch&&!desktop&&typeof XMLHttpRequest==='function'&&typeof Response==='function'&&
-  (route==='/check'||route==='/feed'||(route==='/login'&&!body.code));
+  (route==='/check'||route==='/feed'||route==='/activity'||(route==='/login'&&!body.code));
  const firstXHR=canSwitch&&preferXHR;
  let r;
  try{r=await (firstXHR?alternate:normal)();}
@@ -300,7 +300,7 @@ async function reconnect(session){
  const {r,result}=response;
  if(r.status>=500||r.status===429||r.status===425)return;
  if(!r.ok||result.staff!==true||result.managerId!=null||result.membership!==session.membership)return lock();
- token=result.token;lastOK=Date.now();closeVK();
+ token=result.token;lastOK=Date.now();closeVK();window.dispatchEvent(new Event('leads-reconnected'));
  if(loaded)document.body.classList.remove('locked');
 }
 async function recheck(){
@@ -418,11 +418,11 @@ async function login(code){
    waitForNetwork();
    $('gateHint').textContent='Если вы уже входили с этой страницы VK, повторно вводить код не нужно.';
    note.textContent=(e.notice|| (window.navigator?.onLine===false?'Нет соединения с интернетом.':'Сервер входа недоступен. Попробуйте переключиться между Wi-Fi и мобильным интернетом.'))+
-    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.74';
+    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.75';
    return;
   }
   const reason=e?.notice||(e?.network?'Не удалось связаться с сервером входа.':'Не удалось завершить вход в VK.');
-  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.74';
+  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.75';
  }
  finally{button.disabled=false;}
 }

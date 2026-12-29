@@ -1,4 +1,4 @@
-import {openTeam,staffReports} from './crew.js?v=11.70';
+import {openTeam,staffReports,workEvent} from './crew.js?v=11.75';
 import {recorder} from './team-recorder.js?v=11.59';
 import {syncEngine,isManager} from './team-sync.js?v=11.64.2';
 import {getBridge,launchReady} from './vk-start.js?v=11.57';
@@ -40,16 +40,57 @@ function status(text){
  if(row)row.textContent=state;
 }
 const sync=syncEngine(log,storeVK,status);
-const report=staffReports(log,sync,window.leadsAccess,status);
-window.addEventListener('leads-enrolled',()=>{if(log.signed&&!sync.enabled())sync.toggle(true);report(0);},{once:true});
-function onVisible(){if(!document.hidden){log.visit();sync.schedule();report();}}
+const access=window.leadsAccess;
+const staff=!!(log.signed&&access?.activity&&access.membership&&!manager);
+const historyKey=staff?'crewHistory.'+access.membership:'';
+let delivery='',kind='',panel;
+const report=staffReports(log,sync,access,(text,flag)=>{
+ delivery=text;kind=flag;paint();
+});
+function paint(){
+ if(!panel)return;
+ const on=sync.enabled();
+ panel.dataset.mode=on?(kind||'pending'):'off';
+ panel.querySelector('strong').textContent=on?(delivery||'Передаём отчёт…'):'Отчёты выключены';
+ panel.querySelector('p').hidden=on;
+ panel.querySelector('.reportEnable').hidden=on;
+ panel.querySelector('label').hidden=on||!log.events().some(workEvent);
+ panel.querySelector('.reportSettings').textContent=on?'Мои отчёты':'Настройки';
+ const target=dialog.querySelector('#deliveryState');
+ if(target)target.textContent=on?delivery:'Отчёты выключены.';
+}
+function changeReports(on,history=false){
+ sync.toggle(on);
+ if(staff){
+  log.put(historyKey,on&&history?log.get('syncFrom'):null);
+  panel.querySelector('input').checked=false;
+  delivery='';kind='';paint();
+ }
+ report(0);
+}
+if(staff){
+ panel=document.createElement('section');
+ panel.className='staff-report';panel.setAttribute('aria-label','Мои отчёты');
+ panel.innerHTML='<strong role="status"></strong><p>Чтобы руководители видели вашу работу, включите отчёты на этом устройстве. За 30 дней видны VK ID, тип устройства, входы, поиски, ID сообществ, переходы и отметки. Без текстов переписки.</p>'+
+  '<label hidden><input type="checkbox"> Также передать сохранённые на этом устройстве переходы и статусы за последние 30 дней</label>'+
+  '<button class="reportEnable" type="button">Включить отчёты</button><button type="button" class="reportSettings">Настройки</button>';
+ document.getElementById('searchFeedback').before(panel);
+ panel.querySelector('.reportEnable').onclick=()=>changeReports(true,panel.querySelector('input').checked);
+ panel.querySelector('.reportSettings').onclick=personalSettings;
+ paint();
+ window.addEventListener('leads-reconnected',()=>report(0));
+}
+window.addEventListener('leads-enrolled',()=>{if(log.signed&&!sync.enabled())changeReports(true);else report(0);},{once:true});
+function onVisible(){if(!document.hidden){log.visit();sync.schedule();if(sync.enabled()||log.get('syncFrom')===0)report();}}
 onVisible();status(sync.enabled()?'Синхронизация включена.':'Синхронизация выключена.');
 document.addEventListener('visibilitychange',onVisible);
 window.addEventListener('pageshow',onVisible);
-window.addEventListener('online',()=>{sync.schedule(0);report(0);});
+window.addEventListener('online',()=>{sync.schedule(0);if(sync.enabled()||log.get('syncFrom')===0)report(0);});
 window.addEventListener('team-vk-ready',()=>sync.reconnect());
-window.addEventListener('leads-clear',()=>{sync.stop();log.clear();report(0);status('Синхронизация выключена.');});
-window.addEventListener('leads-action',e=>{log.record(e.detail.kind,e.detail.gid);sync.schedule();report(0);});
+window.addEventListener('leads-clear',()=>{sync.stop();log.clear();paint();report(0);status('Синхронизация выключена.');});
+window.addEventListener('leads-action',e=>{log.record(e.detail.kind,e.detail.gid);sync.schedule();
+ if(sync.enabled())report(0);
+ else if(panel&&workEvent(e.detail))panel.querySelector('label').hidden=false;});
 document.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest('#searchBtn,#cloudRefresh,#runSearch')){log.record('search');sync.schedule();}},true);
 if(manager){
  const teamButton=document.createElement('button');
@@ -74,8 +115,26 @@ function personalSettings(){
  const enroll=dialog.querySelector('#enroll');
  if(enroll){
   const show=()=>{enroll.textContent=sync.enabled()?'Отключить синхронизацию':'Включить синхронизацию';status(state);};
-  enroll.onclick=()=>{sync.toggle(!sync.enabled());report(0);show();};
-  show();
+  const refresh=()=>{
+   show();
+   if(!staff)return;
+   paint();
+   const old=log.events().some(e=>workEvent(e)&&(!sync.enabled()||e.at<log.get('syncFrom')));
+   history.hidden=!old||!sync.enabled()||log.get(historyKey)===log.get('syncFrom');
+  };
+  const history=document.createElement('button');
+  if(staff){
+   const info=document.createElement('p');info.id='deliveryState';info.setAttribute('role','status');
+   const help=document.createElement('p');help.textContent='После отправки в чате вернитесь и нажмите «Да, отправлено» или «Уже написал». Ответ отметьте в разделе «В работе».';
+   history.type='button';history.className='tprimary';history.textContent='Передать переходы и статусы за последние 30 дней с этого устройства';
+   history.onclick=()=>{
+    if(!sync.enabled())return;
+    log.put(historyKey,log.get('syncFrom'));delivery='Передаём историю…';kind='pending';report(0);refresh();
+   };
+   enroll.after(info,history,help);
+  }
+  enroll.onclick=()=>{changeReports(!sync.enabled());refresh();};
+  refresh();
  }
  dialog.showModal();dialog.scrollTop=0;
  const make=dialog.querySelector('#makeReport');
