@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const input=$('inviteCode'),button=$('gateSubmit'),note=$('gateNote');
 let token='',lastOK=0,checking=false,loaded=false;
 const desktop=location.protocol==='vkleads:';
-const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.75');
+const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.76');
 const staff=!!launch&&!owner&&!desktop;
 const pasteButton=$('pasteInvite'),pasteHint=$('pasteHint');
 function codeFields(show){
@@ -96,7 +96,7 @@ function waitingScreen(){
  if(!owner){
   input.value='';codeFields(false);
  }
- $('gateHint').textContent=owner?'Входим с вашей страницы VK. Код не требуется.':enrolling?'Привязываем приглашение к вашей странице VK.':'Восстанавливаем доступ с вашей страницы VK. Вводить код не нужно.';
+ $('gateHint').textContent=owner?'Входим с вашей страницы VK. Код не требуется.':enrolling?'Привязываем приглашение к вашей странице VK.':'Восстанавливаем доступ через VK. Рабочие отчёты передаются руководителям автоматически.';
  $('gateInfo').hidden=false;
  $('gateInfo').textContent='Проверка может занять несколько минут и продолжится автоматически.';
  button.textContent='Проверить сейчас';
@@ -390,7 +390,7 @@ async function login(code){
    watchVK(session);
    if(!accessViaVK)return;
   }
-  $('gateHint').textContent='Доступ подтверждён. Загружаем ленту…';
+  $('gateHint').textContent=result.staff?'Вход в команду. Рабочие отчёты передаются руководителям автоматически.':'Доступ подтверждён. Загружаем ленту…';
   const invoke=async(route,body)=>{
    if(!token)throw Error('offline');
    const {r:response,result:out}=await request(route,{...body,token},16000);
@@ -403,8 +403,8 @@ async function login(code){
    prefix:result.staff||launch?.get('vk_user_id')==='200001135035'?'staff.'+launch.get('vk_user_id')+'.':'',url:api+'/feed',cache:null,fallbackUrls:[],timeoutMs:24000,fetchImpl:(_,opts)=>accessViaVK?accessViaVK.feed():post('/feed',{token},opts?.signal)};
   await team();
   await window.leadsAccess.profileReady;
-  if(result.staff&&enrolling&&$('shareStats').checked)window.dispatchEvent(new Event('leads-enrolled'));
-  await import('./app.js?v=11.70');
+  if(result.staff&&enrolling)window.dispatchEvent?.(new Event('leads-enrolled'));
+  await import('./app.js?v=11.76');
   if(!token&&(!accessViaVK||accessViaVK.remaining()<=0))return lock();
   loaded=true;document.body.classList.remove('locked');
   window.addEventListener('pagehide',()=>{document.body.classList.add('locked');document.querySelectorAll('dialog[open]').forEach(d=>d.close());});
@@ -418,11 +418,11 @@ async function login(code){
    waitForNetwork();
    $('gateHint').textContent='Если вы уже входили с этой страницы VK, повторно вводить код не нужно.';
    note.textContent=(e.notice|| (window.navigator?.onLine===false?'Нет соединения с интернетом.':'Сервер входа недоступен. Попробуйте переключиться между Wi-Fi и мобильным интернетом.'))+
-    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.75';
+    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.76';
    return;
   }
   const reason=e?.notice||(e?.network?'Не удалось связаться с сервером входа.':'Не удалось завершить вход в VK.');
-  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.75';
+  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.76';
  }
  finally{button.disabled=false;}
 }

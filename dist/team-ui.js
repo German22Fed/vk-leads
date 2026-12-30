@@ -1,4 +1,4 @@
-import {openTeam,staffReports,workEvent} from './crew.js?v=11.75';
+import {openTeam,staffReports,workEvent} from './crew.js?v=11.76';
 import {recorder} from './team-recorder.js?v=11.59';
 import {syncEngine,isManager} from './team-sync.js?v=11.64.2';
 import {getBridge,launchReady} from './vk-start.js?v=11.57';
@@ -43,55 +43,45 @@ const sync=syncEngine(log,storeVK,status);
 const access=window.leadsAccess;
 const staff=!!(log.signed&&access?.activity&&access.membership&&!manager);
 const historyKey=staff?'crewHistory.'+access.membership:'';
+const startKey=staff?'crewStart.'+access.membership:'';
+// Bind the cutover to this membership. Do not silently upload pre-cutover history.
+const from=staff?(log.get(startKey)||log.get('syncFrom')||Date.now()):0;
 let delivery='',kind='',panel;
-const report=staffReports(log,sync,access,(text,flag)=>{
+const report=staffReports(log,from,access,(text,flag)=>{
  delivery=text;kind=flag;paint();
 });
 function paint(){
  if(!panel)return;
- const on=sync.enabled();
- panel.dataset.mode=on?(kind||'pending'):'off';
- panel.querySelector('strong').textContent=on?(delivery||'Передаём отчёт…'):'Отчёты выключены';
- panel.querySelector('p').hidden=on;
- panel.querySelector('.reportEnable').hidden=on;
- panel.querySelector('label').hidden=on||!log.events().some(workEvent);
- panel.querySelector('.reportSettings').textContent=on?'Мои отчёты':'Настройки';
+ panel.dataset.mode=kind||'pending';
+ panel.querySelector('strong').textContent=delivery||'Передаём отчёт…';
  const target=dialog.querySelector('#deliveryState');
- if(target)target.textContent=on?delivery:'Отчёты выключены.';
-}
-function changeReports(on,history=false){
- sync.toggle(on);
- if(staff){
-  log.put(historyKey,on&&history?log.get('syncFrom'):null);
-  panel.querySelector('input').checked=false;
-  delivery='';kind='';paint();
- }
- report(0);
+ if(target)target.textContent=delivery||'Передаём отчёт…';
 }
 if(staff){
+ log.put(startKey,from);
  panel=document.createElement('section');
  panel.className='staff-report';panel.setAttribute('aria-label','Мои отчёты');
- panel.innerHTML='<strong role="status"></strong><p>Чтобы руководители видели вашу работу, включите отчёты на этом устройстве. За 30 дней видны VK ID, тип устройства, входы, поиски, ID сообществ, переходы и отметки. Без текстов переписки.</p>'+
-  '<label hidden><input type="checkbox"> Также передать сохранённые на этом устройстве переходы и статусы за последние 30 дней</label>'+
-  '<button class="reportEnable" type="button">Включить отчёты</button><button type="button" class="reportSettings">Настройки</button>';
+ panel.innerHTML='<strong role="status"></strong><button type="button" class="reportSettings">Мои отчёты</button>'+
+  '<span class="report-notice">Рабочие отчёты обязательны. Руководители автоматически видят входы, поиски, переходы и отметки за 30 дней. Без текста переписки.</span>';
  document.getElementById('searchFeedback').before(panel);
- panel.querySelector('.reportEnable').onclick=()=>changeReports(true,panel.querySelector('input').checked);
  panel.querySelector('.reportSettings').onclick=personalSettings;
  paint();
  window.addEventListener('leads-reconnected',()=>report(0));
+ log.put('last',Date.now());log.record('visit');report(0);
 }
-window.addEventListener('leads-enrolled',()=>{if(log.signed&&!sync.enabled())changeReports(true);else report(0);},{once:true});
-function onVisible(){if(!document.hidden){log.visit();sync.schedule();if(sync.enabled()||log.get('syncFrom')===0)report();}}
+function onVisible(){if(!document.hidden){log.visit();sync.schedule();if(staff)report();}}
 onVisible();status(sync.enabled()?'Синхронизация включена.':'Синхронизация выключена.');
 document.addEventListener('visibilitychange',onVisible);
 window.addEventListener('pageshow',onVisible);
-window.addEventListener('online',()=>{sync.schedule(0);if(sync.enabled()||log.get('syncFrom')===0)report(0);});
+window.addEventListener('online',()=>{sync.schedule(0);report(0);});
 window.addEventListener('team-vk-ready',()=>sync.reconnect());
-window.addEventListener('leads-clear',()=>{sync.stop();log.clear();paint();report(0);status('Синхронизация выключена.');});
-window.addEventListener('leads-action',e=>{log.record(e.detail.kind,e.detail.gid);sync.schedule();
- if(sync.enabled())report(0);
- else if(panel&&workEvent(e.detail))panel.querySelector('label').hidden=false;});
-document.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest('#searchBtn,#cloudRefresh,#runSearch')){log.record('search');sync.schedule();}},true);
+window.addEventListener('leads-clear',()=>{
+ sync.stop();log.clear();
+ if(staff){log.put(startKey,from);log.put('last',Date.now());report(0);}
+ else status('Синхронизация выключена.');
+});
+window.addEventListener('leads-action',e=>{log.record(e.detail.kind,e.detail.gid);sync.schedule();report(0);});
+document.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest('#searchBtn,#cloudRefresh,#runSearch')){log.record('search');sync.schedule();report(0);}},true);
 if(manager){
  const teamButton=document.createElement('button');
  teamButton.id='teamOpen';
@@ -106,6 +96,20 @@ if(manager){
  reports.hidden=false;
 }
 function personalSettings(){
+ if(staff){
+  dialog.innerHTML='<div class="thead"><h2 id="teamTitle">Мои отчёты</h2><button aria-label="Закрыть" type="button">×</button></div>'+
+   '<p role="status" id="deliveryState"></p><p>Отчёты включены автоматически для работы в команде. Два руководителя видят ваши имя, фамилию и VK ID, входы, поиски, переходы в чат, ID сообществ и отметки за 30 дней. Тексты переписки не передаются.</p>'+
+   '<p>После отправки в VK вернитесь и нажмите «Да, отправлено» или «Уже написал». Ответ отметьте в разделе «В работе».</p>';
+  dialog.querySelector('.thead button').onclick=()=>dialog.close();
+  if(log.get(historyKey)!==from&&log.events().some(e=>workEvent(e)&&e.at<from)){
+   const history=document.createElement('button');
+   history.type='button';history.className='tprimary';history.textContent='Передать историю';
+   const help=document.createElement('p');help.textContent='На устройстве есть более ранние переходы и статусы. Вы можете добавить их в отчёт за последние 30 дней.';
+   history.onclick=()=>{log.put(historyKey,from);delivery='Передаём историю…';kind='pending';help.remove();history.remove();paint();report(0);};
+   dialog.append(help,history);
+  }
+  paint();dialog.showModal();dialog.scrollTop=0;return;
+ }
  log.visit();sync.schedule();
  dialog.innerHTML='<div class="thead"><h2 id="teamTitle">Настройки моих отчётов</h2><button aria-label="Закрыть" type="button">×</button></div><p>'+log.label+(manager?' · Руководитель · VK ID '+log.account:log.signed?' · VK '+log.account:' · Без входа через VK')+'</p>'+
  (log.signed?'<h3>Автоматическая синхронизация</h3><p>Руководители видят ваше имя, фамилию и VK ID. После включения отчётов им также доступны тип устройства, входы, поиски, ID сообществ, переходы и статусы. Количество обращений и ответов обновляется по вашим отметкам. Тексты и переписка не передаются. В панели доступна история за 30 дней. В VK остаются до 48 последних зашифрованных пакетов этой установки. Отключение остановит новые записи.</p><p class="tnote" id="syncState" role="status"></p><button id="enroll" class="tprimary"></button>':'<p>Запустите приложение внутри VK для подключения.</p>')+
@@ -115,26 +119,8 @@ function personalSettings(){
  const enroll=dialog.querySelector('#enroll');
  if(enroll){
   const show=()=>{enroll.textContent=sync.enabled()?'Отключить синхронизацию':'Включить синхронизацию';status(state);};
-  const refresh=()=>{
-   show();
-   if(!staff)return;
-   paint();
-   const old=log.events().some(e=>workEvent(e)&&(!sync.enabled()||e.at<log.get('syncFrom')));
-   history.hidden=!old||!sync.enabled()||log.get(historyKey)===log.get('syncFrom');
-  };
-  const history=document.createElement('button');
-  if(staff){
-   const info=document.createElement('p');info.id='deliveryState';info.setAttribute('role','status');
-   const help=document.createElement('p');help.textContent='После отправки в чате вернитесь и нажмите «Да, отправлено» или «Уже написал». Ответ отметьте в разделе «В работе».';
-   history.type='button';history.className='tprimary';history.textContent='Передать переходы и статусы за последние 30 дней с этого устройства';
-   history.onclick=()=>{
-    if(!sync.enabled())return;
-    log.put(historyKey,log.get('syncFrom'));delivery='Передаём историю…';kind='pending';report(0);refresh();
-   };
-   enroll.after(info,history,help);
-  }
-  enroll.onclick=()=>{changeReports(!sync.enabled());refresh();};
-  refresh();
+  enroll.onclick=()=>{sync.toggle(!sync.enabled());show();};
+  show();
  }
  dialog.showModal();dialog.scrollTop=0;
  const make=dialog.querySelector('#makeReport');
