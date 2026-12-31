@@ -8,7 +8,7 @@ export function periodBounds(days,now){
  return [today-(days-1)*DAY,today+DAY];
 }
 export const actions={
- visit:'Вход',search:'Обновление подбора',draft:'Запрос диалога',manual:'Отметка «Написал»',
+ visit:'Вход',search:'Обновление подбора',draft:'Запрос диалога',unsent:'Не отправлено',manual:'Отметка «Написал»',
  api:'Успех по данным приложения',replied:'Ответили',interested:'Есть интерес',client:'Клиент',
  reset:'Сброс статуса',hidden:'Не подходит',saved:'Сохранено',opened:'Отметка «Диалог открыт»'
 };

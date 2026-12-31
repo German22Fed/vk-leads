@@ -230,53 +230,96 @@ function renderHourlyOptions(all,f,now){
  };
 }
 function modal(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;if(!$('modal').open)$('modal').showModal();}
+// Keep a review per destination until a result is recorded. Bind it to the invitation.
+const reviewAccess=window.leadsAccess;
+const reviewKey='radar.pending.'+(reviewAccess?.membership||'local');
+const reviewRows=new Map();
+let reviewsCollapsed=false,selectedReview=0;
+function saveReviews(){write(reviewKey,[...reviewRows.values()]);}
+function applyPending(rows){
+ const names=new Map([...reviewRows].map(([id,row])=>[id,row.name]));
+ reviewRows.clear();
+ for(const r of rows){
+  if(Number.isSafeInteger(r.gid)&&r.gid>0&&Number.isSafeInteger(r.at))
+   reviewRows.set(r.gid,{id:r.gid,name:names.get(r.gid),at:r.at});
+ }
+ saveReviews();reviewSend();
+}
 function reviewSend(){
  const box=$('sentReview');
- if(!box||!window.leadsAccess?.activity)return;
- const row=read('radar.lastDraft',null);
+ if(!box||!reviewAccess?.activity)return;
  box.hidden=true;box.replaceChildren();
  $('modalBody').querySelector('.sent-review')?.remove();
- if(!row||!Number.isSafeInteger(row.id)||row.at<Date.now()-86400000)return;
+ if(!reviewRows.size||mode!=='live')return;
+ const rows=[...reviewRows.values()].sort((a,b)=>b.at-a.at);
+ const row=reviewRows.get(selectedReview)||rows[0];
  const g=live.find(x=>x.id===row.id)||row;
- if(!['new','opened',undefined].includes(g.status))return;
  const target=$('modal').open&&$('leadStatus')?document.createElement('div'):box;
  if(target!==box){target.className='sent-review';$('modalBody').prepend(target);}
- const label=document.createElement('div'),yes=document.createElement('button'),no=document.createElement('button');
- label.textContent='Предложение для «'+g.name+'» отправлено?';
- yes.className='primary';yes.textContent='Да, отправлено';
- no.className='secondary';no.textContent='Нет';
- const done=()=>{write('radar.lastDraft',null);target.hidden=true;target.replaceChildren();};
- yes.onclick=()=>{
-  const current=live.find(x=>x.id===row.id)||g;
-  done();
-  if(!['new','opened',undefined].includes(current.status))return;
-  if($('modal').open)$('modal').close();
-  setStatus(current,'sent');toast('Отправка отмечена.');
+ const button=(name,cls,act)=>{
+  const el=document.createElement('button');el.type='button';el.className=cls;el.textContent=name;el.onclick=act;target.append(el);return el;
  };
- no.onclick=done;
- target.append(label,yes,no);target.hidden=false;
+ target.hidden=false;
+ target.classList.toggle('folded',reviewsCollapsed);
+ if(reviewsCollapsed){
+  button('Уточнить отправку · '+rows.length,'review-fold',()=>{reviewsCollapsed=false;reviewSend();});
+  return;
+ }
+ const meta=document.createElement('small');
+ meta.textContent='Без отметки · '+rows.length+'   /   '+date(row.at);
+ const label=document.createElement('strong');
+ label.textContent='Отправили предложение в «'+(g.name||'Сообщество VK '+row.id)+'»?';
+ target.append(meta,label);
+ if(rows.length>1){
+  const select=document.createElement('select');select.setAttribute('aria-label','Выберите диалог для проверки');
+  const names=new Map(live.map(x=>[x.id,x.name]));
+  for(const entry of rows){
+   const opt=document.createElement('option');opt.value=entry.id;opt.selected=row.id===entry.id;
+   opt.textContent=(names.get(entry.id)||entry.name||'VK '+entry.id)+' · '+date(entry.at);select.append(opt);
+  }
+  select.onchange=()=>{selectedReview=Number(select.value);reviewSend();};target.append(select);
+ }
+ const finish=sent=>{
+  if(reviewRows.get(row.id)!==row||mode!=='live')return;
+  const current=live.find(x=>x.id===row.id);
+  if(sent&&current&&['new','opened',undefined].includes(current.status))setStatus(current,'sent');
+  else teamTrack(sent?'manual':'unsent',row.id);
+  if($('modal').open)$('modal').close();
+  toast(sent?'Отправка отмечена.':'Отмечено, что сообщение не отправлено.');
+ };
+ button('Да, отправлено','primary',()=>finish(true));
+ button('Нет','secondary',()=>finish(false));
+ button('Свернуть','review-fold',()=>{reviewsCollapsed=true;reviewSend();});
 }
 window.addEventListener('pageshow',reviewSend);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)reviewSend();});
 $('modal').addEventListener('close',reviewSend);
-reviewSend();
+if(reviewAccess?.activity){
+ const old=read('radar.lastDraft',null),saved=read(reviewKey,[]);
+ for(const entry of [...(Array.isArray(saved)?saved:[]),old]){
+  if(entry&&Number.isSafeInteger(entry.id)&&entry.id>0&&entry.at>Date.now()-30*86400000)reviewRows.set(entry.id,entry);
+ }
+ if(old){saveReviews();write('radar.lastDraft',null);}
+ reviewAccess.onPending=applyPending;
+ if(Array.isArray(reviewAccess.pending))applyPending(reviewAccess.pending);
+ else reviewSend();
+}
 function teamTrack(kind,gid){
- if(mode==='live'&&window.leadsAccess?.activity){
+ if(mode==='live'&&reviewAccess?.activity){
   if(kind==='draft'){
    const g=live.find(x=>x.id===gid);
-   if(g&&!g.demo&&['new','opened',undefined].includes(g.status)){
-    write('radar.lastDraft',{id:g.id,name:g.name,at:Date.now()});
-    // Wait for the default link action before changing the dialog.
-    setTimeout(reviewSend,0);
+   if(!g?.demo){
+    reviewRows.set(gid,{id:gid,name:g?.name,at:Date.now()});selectedReview=gid;
+    reviewsCollapsed=false;saveReviews();setTimeout(reviewSend,0);
    }
-  }else if(['api','manual','client','interested','replied','hidden','reset'].includes(kind)&&read('radar.lastDraft',null)?.id===gid){
-   write('radar.lastDraft',null);reviewSend();
+  }else if(['api','manual','unsent','reset'].includes(kind)&&reviewRows.delete(gid)){
+   selectedReview=0;saveReviews();reviewSend();
   }
  }
  if(mode==='live')window.dispatchEvent(new CustomEvent('leads-action',{detail:{kind,gid}}));
 }
 function deleteLocalData(){
- window.dispatchEvent(new Event('leads-clear'));
+ reviewRows.clear();write(reviewKey,[]);reviewSend();window.dispatchEvent(new Event('leads-clear'));
   ['radar.live','radar.settings','radar.template','radar.leadState','radar.lastDraft'].forEach(key=>localStorage.removeItem(scopedKey(key)));
   const user=Number(new URLSearchParams(location.search).get('vk_user_id'))||'browser';
   try{indexedDB.deleteDatabase('radar-monitor-'+user);indexedDB.deleteDatabase(SNAPSHOT_DB);}catch{}
@@ -404,7 +447,7 @@ async function runQuickLetter(g,button){
  if(outcome==='sent'){
    if(!live.some(x=>x.id===g.id))live.push({...g,available:false});
    setStatus(g,'sent','api');
- }else render();
+ }else {if(outcome==='confirmed')teamTrack('draft',g.id);render();}
  const labels={
   sent:'VK подтвердил отправку. Карточка перенесена в «В работе».',
   confirmed:'VK принял подтверждение. После проверки отметьте «Уже написал».',

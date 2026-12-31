@@ -10,8 +10,8 @@ export function openTeam(dialog,access,settings){
  dialog.innerHTML=`<section class="crew">
  <div class="thead"><h2 id="teamTitle">Моя команда</h2><button aria-label="Закрыть" type="button">×</button></div>
  <div class="crew-meta">Руководитель · VK ID ${access.managerId}</div>
- <div class="tbar crew-period" aria-label="Период"><button data-days="1" aria-pressed="true">Сегодня</button><button data-days="7" aria-pressed="false">7 дней</button><button data-days="30" aria-pressed="false">30 дней</button></div>
- <div class="crew-counts"><div>Сотрудники<b>—</b></div><div>Кому написали<b>—</b></div><div>Ответили<b>—</b></div></div>
+ <div class="tbar crew-period" aria-label="Период"><button data-days="1" aria-pressed="true">Сегодня</button><button data-days="-1" aria-pressed="false">Вчера</button><button data-days="7" aria-pressed="false">7 дней</button><button data-days="30" aria-pressed="false">30 дней</button></div>
+ <div class="crew-counts"><div>Сотрудники<b>—</b></div><div>Отмечено отправок<b>—</b></div><div>Ответили<b>—</b></div></div>
  <div class="crew-health" hidden></div><button class="tprimary crew-add" aria-expanded="false">＋ Добавить сотрудника</button>
  <form hidden><label>Имя или подпись приглашения<input maxlength="60" required autocomplete="off" placeholder="Например, Анна Смирнова"></label>
  <button type="submit" class="tprimary">Создать код</button></form>
@@ -19,12 +19,13 @@ export function openTeam(dialog,access,settings){
  <button class="tprimary" data-copy>Скопировать код</button> <button data-hide>Скрыть</button>
  <p>Передайте код лично. Он виден один раз и действует сутки. Сотрудник вставляет его один раз. В дальнейшем VK Leads узнает его страницу автоматически.</p></div>
  <div role="status" class="crew-note"></div>
- <div class="crew-guide">Автообновление каждые 20 секунд. Переход в чат учитывается отдельно. Для учёта отправки сотрудник нажимает «Да, отправлено» или «Уже написал».</div><div class="thead"><span class="crew-time">Загружаем…</span><button class="crew-refresh">Обновить</button></div>
+ <div class="crew-guide">Обновление каждые 20 секунд. В отчёт входят действия в VK Leads. Ручная отметка не проверяется по переписке. В журнале показаны до 15 последних действий каждого сотрудника.</div><div class="thead"><span class="crew-time">Загружаем…</span><button class="crew-refresh">Обновить</button></div>
  <div class="crew-list"></div><div class="crew-invites"></div>
- <details><summary>Как считаются результаты</summary><p>По московскому времени. Входом считается запуск приложения или возврат после 30 минут бездействия либо в новый день. Поиски учитываются по нажатиям кнопки поиска. «Кому написали» учитывает уникальные сообщества с отметкой «Написал» или успешной отправкой через API. «Ответили» учитывает отметки ответа, интереса и заказа. «Переходы к чату» показывает, для скольких сообществ сотрудник нажал кнопку перехода. Это отдельный показатель. Повторные переходы к одному сообществу за период считаются один раз. Тексты переписок не читаются.</p><p>Общий итог суммирует показатели сотрудников. При отключённых отчётах видны только ранее переданные результаты. Прочерк означает, что отчётов ещё нет.</p></details>
+ <details><summary>Как считаются результаты</summary><p>По московскому времени. Вход — запуск, возврат через 30 минут или в новый день. Переход — нажатие кнопки чата, даже если VK не открыл диалог. Повторы видны в числе нажатий. Без отметки — после перехода не зафиксирована отправка, отказ от отправки или сброс.</p><p>«Отмечено отправок» — уникальные сообщества за период по дате отметки. Источник указан отдельно. Ответы включают отметки об ответе, интересе и заказе. Сброс снимает ручные отметки. Итог по команде суммирует показатели сотрудников.</p><p>Личные чаты VK недоступны приложению. Действия вне VK Leads и ещё не полученные отчёты здесь не видны. Прочерк означает отсутствие данных.</p></details>
  </section>`;
  const $=s=>dialog.querySelector(s),root=$('.crew'),form=$('form'),add=$('.crew-add'),field=$('form input'),output=$('.crew-code'),code=$('.crew-code input'),note=$('.crew-note');
  let days=1,busy=false,confirming=null,shownId='',pendingAction=null;
+ const opened=new Set();
  const active=()=>dialog.open&&root.isConnected;
  if(settings){
   const options=node('button','crew-options','Личные настройки отчётов');
@@ -89,18 +90,37 @@ export function openTeam(dialog,access,settings){
   head.append(title,remove);item.append(head);
   if(row.person){
    const stats=node('div','crew-results');
-   for(const [text,n] of [['Написали',row.sent],['Ответили',row.replied]]){
+   for(const [text,n] of [['Отметки отправки',row.sent],['Ответили',row.replied]]){
     const part=node('span','',text+' ');part.append(node('b','',hasData(row)?n:'—'));stats.append(part);
    }
-   const caption=!row.synced?'Пока нет отчётов':row.sharing?'Отчёты включены · связь '+date(row.synced)+' МСК':'Ожидаем вход в обновлённое приложение';
+   const stale=row.synced&&row.sharing&&row.lag>15*60000;
+   const caption=!row.synced?'Пока нет отчётов':row.sharing?'Последняя связь '+date(row.synced)+' МСК':'Ожидаем вход в обновлённое приложение';
    const details=node('div','crew-breakdown');
    if(hasData(row)){
     if(row.visits!=null)details.append(node('span','','Входы · '+row.visits),node('span','','Поиски · '+row.searches));
-    details.append(node('span','','Переходы к чату · '+(row.drafts??'—')),node('span','','Подтвердил VK · '+(row.api??'—')),node('span','','Отметил сотрудник · '+Math.max(0,row.sent-(row.api||0))));
-    if(row.lastSent)details.append(node('span','','Последняя отправка · '+date(row.lastSent)+' МСК'));
+    details.append(node('span','','Сообществ с переходом · '+(row.drafts??'—')),node('span','','Через API · '+(row.api??'—')),node('span','','Только вручную · '+Math.max(0,row.sent-(row.api||0))));
+    if(row.clicks!=null)details.append(node('span','','Всего нажатий · '+row.clicks),node('span','','Отметили «Нет» · '+row.unsent));
+    if(row.lastAction)details.append(node('span','','Действие · '+date(row.lastAction)+' МСК'));
+    if(row.lastSent)details.append(node('span','','Последняя отметка отправки · '+date(row.lastSent)+' МСК'));
    }
    item.append(stats,details);
-   item.append(node('small',row.sharing?'':'crew-off',caption));
+   if(row.pending)item.append(node('div','review-gap','Без отметки об отправке · '+row.pending));
+   if(row.recent?.length){
+    const labels={draft:'Запрос чата',manual:'Отправка · вручную',api:'Отправка · API',unsent:'Не отправлено',visit:'Вход',search:'Поиск',reset:'Сброс отметки',replied:'Ответ',interested:'Интерес',client:'Заказ'};
+    const journal=node('details','crew-journal');
+    journal.open=opened.has(row.id);
+    journal.ontoggle=()=>{if(journal.isConnected){if(journal.open)opened.add(row.id);else opened.delete(row.id);}};
+    journal.append(node('summary','','Последние действия · '+row.recent.length));
+    for(const entry of row.recent){
+     const line=node('div','');line.append(node('time','',date(entry.at)),node('span','',labels[entry.kind]||'Действие'));
+     if(Number.isSafeInteger(entry.gid)&&entry.gid>0){
+      const link=node('a','','club'+entry.gid);link.href='https://vk.ru/club'+entry.gid;link.target='_blank';link.rel='noopener noreferrer';line.append(link);
+     }
+     journal.append(line);
+    }
+    item.append(journal);
+   }
+   item.append(node('small',row.sharing&&!stale?'':'crew-off',caption+(stale?' · Более 15 минут без новых отчётов. Данные могут быть неполными.':'')));
   }
   return item;
  }
@@ -117,10 +137,10 @@ export function openTeam(dialog,access,settings){
   health.classList.toggle('partial',reporting<employees.length);
   health.textContent='Получены отчёты от '+reporting+' из '+employees.length+'. '+
     (reporting<employees.length?'Ожидаем вход остальных сотрудников в обновлённое приложение. Для прошлых отметок на устройстве есть кнопка «Мои отчёты» → «Передать историю».':'')+
-    (employees.some(hasData)?' Переходы к чатам · '+sum('drafts'):'');
+    (employees.some(hasData)?' Сообществ с переходом · '+sum('drafts')+' · Без отметки · '+sum('pending')+'. Открытие чата не подтверждает отправку.':'');
   [employees.length,sum('sent'),sum('replied')].forEach((value,i)=>counts[i].textContent=value);
   const list=$('.crew-list'),invites=$('.crew-invites');
-  list.replaceChildren(...employees.map(card));invites.replaceChildren();
+  list.replaceChildren(...employees.map(row=>card({...row,lag:data.at-row.synced})));invites.replaceChildren();
   if(!employees.length)list.append(node('p','tnote','Сотрудники появятся здесь после первого входа по коду.'));
   if(pending.length)invites.append(node('h3','','Приглашения · '+pending.length),...pending.map(card));
   $('.crew-time').textContent='Панель обновлена в '+date(data.at,false)+' МСК';
@@ -133,7 +153,7 @@ export function openTeam(dialog,access,settings){
   buttons.forEach(el=>el.disabled=true);
   if(!quiet)note.textContent=action==='create'?'Создаём код…':'';
   try{
-   const data=await access.board({action,days,...extra});
+   const data=await access.board({action,days,audit:true,...extra});
    if(!active())return;
    if(action==='list'&&confirming)return;
    if(note.dataset.error){note.textContent='';delete note.dataset.error;}
@@ -174,7 +194,7 @@ export function openTeam(dialog,access,settings){
 }
 
 export function workEvent(e){
- return Number.isSafeInteger(e.gid)&&e.gid>0&&e.gid<1e12&&['manual','api','draft','replied','interested','client','reset'].includes(e.kind);
+ return Number.isSafeInteger(e.gid)&&e.gid>0&&e.gid<1e12&&['manual','api','draft','unsent','replied','interested','client','reset'].includes(e.kind);
 }
 // Required work reporting is independent of the optional encrypted VK backup.
 export function staffReports(log,from,access,notify){
@@ -185,6 +205,7 @@ export function staffReports(log,from,access,notify){
  function schedule(ms=400){
   dirty=true;
   if(ms===0&&timer){clearTimeout(timer);timer=null;}
+  if(!running&&ms===0){void flush();return;}
   if(!running&&!timer)timer=setTimeout(()=>{timer=null;void flush();},ms);
  }
  async function flush(){
@@ -195,21 +216,29 @@ export function staffReports(log,from,access,notify){
     e.at>=from&&e.gid===0&&(e.kind==='visit'||e.kind==='search'));
    const last=log.get(cursor);
    const start=last&&last.from===from&&!!last.history===history?events.findIndex(e=>e.eid===last.eid)+1:0;
-   let pos=start;
+   let pos=start,receipt,skipped=0;
    do{
     const batch=events.slice(pos,pos+100);
-    await access.activity({sharing:true,events:batch});
+    receipt=await access.activity({sharing:true,events:batch});
+    if(Number.isInteger(receipt?.received)&&receipt.received<batch.length)skipped+=batch.length-receipt.received;
     if(history!==(log.get(historyKey)===from)){dirty=true;break;}
     if(batch.length)log.put(cursor,{from,history,eid:batch.at(-1).eid});
     pos+=batch.length;
    }while(pos<events.length);
-   if(!dirty)notify('Отчёт принят · '+date(Date.now(),false)+' МСК','ok');
+   if(!dirty){
+    if(skipped){notify('Не учтено действий: '+skipped+'. Проверьте дату устройства. История доступна за 30 дней с момента подключения к команде.','pending');}
+    else if(Array.isArray(receipt?.pending)){
+     access.pending=receipt.pending;
+     access.onPending?.(receipt.pending);
+    }
+    if(!skipped)notify('Отчёт принят · '+date(receipt?.at||Date.now(),false)+' МСК','ok');
+   }
   }catch{
    running=false;
    notify('Отчёт в очереди. Повторим автоматически.','pending');
    schedule(dirty?0:12000);return;
   }
-  running=false;if(dirty)schedule();
+  running=false;if(dirty)schedule(0);
  }
  return schedule;
 }

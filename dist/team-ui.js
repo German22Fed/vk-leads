@@ -1,5 +1,5 @@
-import {openTeam,staffReports,workEvent} from './crew.js?v=11.76';
-import {recorder} from './team-recorder.js?v=11.59';
+import {openTeam,staffReports,workEvent} from './crew.js?v=11.77';
+import {recorder} from './team-recorder.js?v=11.77';
 import {syncEngine,isManager} from './team-sync.js?v=11.64.2';
 import {getBridge,launchReady} from './vk-start.js?v=11.57';
 const dialog=document.getElementById('teamDialog');
@@ -80,7 +80,9 @@ window.addEventListener('leads-clear',()=>{
  if(staff){log.put(startKey,from);log.put('last',Date.now());report(0);}
  else status('Синхронизация выключена.');
 });
-window.addEventListener('leads-action',e=>{log.record(e.detail.kind,e.detail.gid);sync.schedule();report(0);});
+window.addEventListener('leads-action',e=>{log.record(e.detail.kind,e.detail.gid);sync.schedule();
+ if(staff&&workEvent(e.detail)){delivery='Передаём отчёт…';kind='pending';paint();}
+ report(0);});
 document.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest('#searchBtn,#cloudRefresh,#runSearch')){log.record('search');sync.schedule();report(0);}},true);
 if(manager){
  const teamButton=document.createElement('button');
@@ -99,7 +101,7 @@ function personalSettings(){
  if(staff){
   dialog.innerHTML='<div class="thead"><h2 id="teamTitle">Мои отчёты</h2><button aria-label="Закрыть" type="button">×</button></div>'+
    '<p role="status" id="deliveryState"></p><p>Отчёты включены автоматически для работы в команде. Два руководителя видят ваши имя, фамилию и VK ID, входы, поиски, переходы в чат, ID сообществ и отметки за 30 дней. Тексты переписки не передаются.</p>'+
-   '<p>После отправки в VK вернитесь и нажмите «Да, отправлено» или «Уже написал». Ответ отметьте в разделе «В работе».</p>';
+   '<p>После перехода в VK подтвердите «Да, отправлено» или «Нет». Если остались другие диалоги, выберите их из списка. Отправки учитываются за дату отметки. Ответ отметьте в разделе «В работе».</p>';
   dialog.querySelector('.thead button').onclick=()=>dialog.close();
   if(log.get(historyKey)!==from&&log.events().some(e=>workEvent(e)&&e.at<from)){
    const history=document.createElement('button');
