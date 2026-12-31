@@ -1,13 +1,13 @@
 import {getBridge} from './vk-start.js?v=11.57';
 import {isManager} from './team-sync.js?v=11.64.2';
-import {launchParams} from './team-recorder.js?v=11.77';
+import {launchParams} from './team-recorder.js?v=11.78';
 const api='https://grm-leads-access.germanfed22.chatgpt.site';
 const launch=launchParams(location),owner=isManager(launch?.get('vk_user_id'));
 const $=id=>document.getElementById(id);
 const input=$('inviteCode'),button=$('gateSubmit'),note=$('gateNote');
 let token='',lastOK=0,checking=false,loaded=false;
 const desktop=location.protocol==='vkleads:';
-const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.77');
+const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.78');
 const staff=!!launch&&!owner&&!desktop;
 const pasteButton=$('pasteInvite'),pasteHint=$('pasteHint');
 function codeFields(show){
@@ -404,7 +404,7 @@ async function login(code){
   await team();
   await window.leadsAccess.profileReady;
   if(result.staff&&enrolling)window.dispatchEvent?.(new Event('leads-enrolled'));
-  await import('./app.js?v=11.77');
+  await import('./app.js?v=11.78');
   if(!token&&(!accessViaVK||accessViaVK.remaining()<=0))return lock();
   loaded=true;document.body.classList.remove('locked');
   window.addEventListener('pagehide',()=>{document.body.classList.add('locked');document.querySelectorAll('dialog[open]').forEach(d=>d.close());});
@@ -418,11 +418,11 @@ async function login(code){
    waitForNetwork();
    $('gateHint').textContent='Если вы уже входили с этой страницы VK, повторно вводить код не нужно.';
    note.textContent=(e.notice|| (window.navigator?.onLine===false?'Нет соединения с интернетом.':'Сервер входа недоступен. Попробуйте переключиться между Wi-Fi и мобильным интернетом.'))+
-    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.77';
+    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.78';
    return;
   }
   const reason=e?.notice||(e?.network?'Не удалось связаться с сервером входа.':'Не удалось завершить вход в VK.');
-  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.77';
+  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.78';
  }
  finally{button.disabled=false;}
 }

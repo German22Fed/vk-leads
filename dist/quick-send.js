@@ -16,6 +16,12 @@ export async function messageMode(auth,bridge){
  return 'manual';
 }
 
+// Native compose still requires a VK confirmation for the selected peer.
+export function boxEligible(g,now=Date.now()){
+ return g?.collectorFeed===true&&g.available===true&&!g.demo&&!g.handledDuplicate&&
+  g.status==='new'&&g.canMessage!==false&&isUsableGroup(g)&&Number.isSafeInteger(g.id)&&g.id>0&&!isAdultGroup(g)&&
+  Number.isFinite(g.verifiedAt)&&g.verifiedAt<=now&&now-g.verifiedAt<=3600000;
+}
 export function quickEligible(g,now=Date.now()){
  return g?.collectorFeed===true&&g.available===true&&!g.demo&&!g.handledDuplicate&&
   g.status==='new'&&g.canMessage!==false&&isUsableGroup(g)&&g.id>0&&!isAdultGroup(g)&&
@@ -30,7 +36,7 @@ export function makeQuickAction(){
  const locked=id=>uncertain.has(id)||done.has(id);
  async function send({mode,auth,bridge,g,text,current,random=()=>crypto.getRandomValues(new Uint32Array(1))[0]}){
   if(pending||locked(g?.id))return 'locked';
-  if(!quickEligible(g)||typeof text!=='string'||!text.trim()||text.length>9000||!current())return 'blocked';
+  if(!(mode==='box'?boxEligible(g):quickEligible(g))||typeof text!=='string'||!text.trim()||text.length>9000||!current())return 'blocked';
   pending=true;
   let requested=false;
   try{

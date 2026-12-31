@@ -1,5 +1,5 @@
-import {openTeam,staffReports,workEvent} from './crew.js?v=11.77';
-import {recorder} from './team-recorder.js?v=11.77';
+import {openTeam,staffReports,workEvent} from './crew.js?v=11.78';
+import {recorder} from './team-recorder.js?v=11.78';
 import {syncEngine,isManager} from './team-sync.js?v=11.64.2';
 import {getBridge,launchReady} from './vk-start.js?v=11.57';
 const dialog=document.getElementById('teamDialog');
@@ -62,7 +62,7 @@ if(staff){
  panel=document.createElement('section');
  panel.className='staff-report';panel.setAttribute('aria-label','Мои отчёты');
  panel.innerHTML='<strong role="status"></strong><button type="button" class="reportSettings">Мои отчёты</button>'+
-  '<span class="report-notice">Рабочие отчёты обязательны. Руководители автоматически видят входы, поиски, переходы и отметки за 30 дней. Без текста переписки.</span>';
+  '<span class="report-notice">Рабочие отчёты обязательны. Руководители автоматически видят входы, поиски, переходы, результаты окна VK и отметки за 30 дней. Без текста переписки.</span>';
  document.getElementById('searchFeedback').before(panel);
  panel.querySelector('.reportSettings').onclick=personalSettings;
  paint();
@@ -101,7 +101,7 @@ function personalSettings(){
  if(staff){
   dialog.innerHTML='<div class="thead"><h2 id="teamTitle">Мои отчёты</h2><button aria-label="Закрыть" type="button">×</button></div>'+
    '<p role="status" id="deliveryState"></p><p>Отчёты включены автоматически для работы в команде. Два руководителя видят ваши имя, фамилию и VK ID, входы, поиски, переходы в чат, ID сообществ и отметки за 30 дней. Тексты переписки не передаются.</p>'+
-   '<p>После перехода в VK подтвердите «Да, отправлено» или «Нет». Если остались другие диалоги, выберите их из списка. Отправки учитываются за дату отметки. Ответ отметьте в разделе «В работе».</p>';
+   '<p>При успешном ответе окна VK результат записывается автоматически. Для обычного чата доступна ручная отметка. Она не прибавляется к автоматическим результатам. Если остались другие диалоги, выберите их из списка. Отправки учитываются за дату отметки. Ответ отметьте в разделе «В работе».</p>';
   dialog.querySelector('.thead button').onclick=()=>dialog.close();
   if(log.get(historyKey)!==from&&log.events().some(e=>workEvent(e)&&e.at<from)){
    const history=document.createElement('button');

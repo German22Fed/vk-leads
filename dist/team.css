@@ -100,3 +100,11 @@ body.locked #sentReview,body:has(dialog[open]) #sentReview{display:none!importan
 .crew-journal time{color:#556481;font-variant-numeric:tabular-nums}
 .crew-journal a{margin-left:auto;color:#4039b3}
 .crew .crew-period{display:flex;flex-wrap:wrap}
+
+#teamDialog .crew[hidden],#teamDialog .crew-auto-list [hidden]{display:none!important}
+#teamDialog .crew-receipts{color:#3934b6;background:#eef0ff;min-height:42px;width:100%;margin:4px 0 10px;border:0;border-radius:12px;font-weight:650}
+.crew-auto-list h3{margin:16px 0 6px;overflow-wrap:anywhere}
+.crew-destination{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:13px;border-bottom:1px solid #e6eaf5;padding:12px 0}
+.crew-destination a{color:#3735ae;font-weight:650;margin-right:auto}
+.crew-destination span{color:#14624d;background:#e6f8f2;padding:4px 8px;border-radius:12px}
+.crew-destination time{color:#4b5a74}

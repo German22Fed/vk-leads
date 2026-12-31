@@ -9,7 +9,7 @@ export function periodBounds(days,now){
 }
 export const actions={
  visit:'Вход',search:'Обновление подбора',draft:'Запрос диалога',unsent:'Не отправлено',manual:'Отметка «Написал»',
- api:'Успех по данным приложения',replied:'Ответили',interested:'Есть интерес',client:'Клиент',
+ box:'Окно VK · успешный результат',api:'Успех по данным приложения',replied:'Ответили',interested:'Есть интерес',client:'Клиент',
  reset:'Сброс статуса',hidden:'Не подходит',saved:'Сохранено',opened:'Отметка «Диалог открыт»'
 };
 export const requiresGroup=kind=>!['visit','search'].includes(kind);
@@ -30,7 +30,7 @@ export function localReport(events,days,now,device){
  function metrics(list){
   const n=kind=>list.filter(e=>e.kind===kind).length;
   const unique=(...kinds)=>new Set(list.filter(e=>kinds.includes(e.kind)).map(e=>e.gid)).size;
-  return {visits:n('visit'),searches:n('search'),drafts:unique('draft'),sent:unique('manual','api'),api:unique('api'),manual:unique('manual'),saved:unique('saved'),hidden:unique('hidden'),
+  return {visits:n('visit'),searches:n('search'),drafts:unique('draft'),sent:unique('manual','api','box'),api:unique('api'),manual:unique('manual'),saved:unique('saved'),hidden:unique('hidden'),
    replied:unique('replied','interested','client'),interested:unique('interested','client'),clients:unique('client')};
  }
  const totals=metrics(rows);

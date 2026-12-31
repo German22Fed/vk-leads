@@ -1,4 +1,4 @@
-import {DAY,dayStart,actions,requiresGroup,deviceLabel} from './team-stats.js?v=11.77';
+import {DAY,dayStart,actions,requiresGroup,deviceLabel} from './team-stats.js?v=11.78';
 const publicKey={"key_ops":["encrypt"],"ext":true,"alg":"RSA-OAEP-256","kty":"RSA","n":"-kKBwA9U9oOw5jUComdsDtFKSgKxu7SqxUnHgmIbbondPEe2rFzCpHh9KZ4WMXySY-XZvJPOdnP_GCeVDBdP4wgkJ5fZBxVUGhTHm8LQoZnGDo2vVY1_OUj46DOnEp7AaIG6ZcyygsLOi9vtTyw8YGGHgBHz30-HkuX5vVFxnXY1Um6EcwmCZQNWKI6HiWUFUGdAgF7g7ExgO4aYNq2IYkEaBOmSC39npG1xxkGOejkGq-NhjpT8sBw0YqUS8ywT8nwECtFu2Asf8V7IV43G8Wcas-HG0KN4-74gCIBOYhNEockdD5tUPhKhRZgQ7kE1NrVpgzPxo7WMWk4RWYQeTcxOIDKWtINuT7ZtRcvXTNXScGU7SWLxg-P1_rezEYVf-ezcHyfxGTv7JRApEsailTWJaVpxI8NmhAOisWaWyPwiRK_9Of1pO8AHjH5z4p3ys4F2KhUq4Hka7BXeaThQ6h8-TaYALc2-L_7f3fidu6GNMQ6LpA5l8jN0XXrIg-jZ","e":"AQAB"};
 export function launchParams(place){
  for(const source of [place.search,String(place.hash||'').replace(/^#\??/,'')]){

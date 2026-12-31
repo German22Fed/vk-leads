@@ -1,11 +1,11 @@
 import {createAnalytics} from './analytics.js?v=11.63';
-import {createHistory} from './contact-history.js?v=11.63';
+import {createHistory} from './contact-history.js?v=11.78';
 import {learnNiches,personalize} from './personal-fit.js?v=11.62';
 import {shortIntro as defaultIntro,responseStats,resultsByTrade} from './lead-priority.js?v=11.60';
 import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.62';
 import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.57';
 import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.57';
-import {makeQuickAction,messageMode,quickEligible} from './quick-send.js?v=11.57';
+import {makeQuickAction,messageMode,quickEligible,boxEligible} from './quick-send.js?v=11.78';
 import {getBridge} from './vk-start.js?v=11.57';
 import {initCollector,collectorRequest} from './collector-ui.js?v=11.57';
 import {SNAPSHOT_DB} from './feed-transport.js?v=11.57';
@@ -312,7 +312,7 @@ function teamTrack(kind,gid){
     reviewRows.set(gid,{id:gid,name:g?.name,at:Date.now()});selectedReview=gid;
     reviewsCollapsed=false;saveReviews();setTimeout(reviewSend,0);
    }
-  }else if(['api','manual','unsent','reset'].includes(kind)&&reviewRows.delete(gid)){
+  }else if(['api','box','manual','unsent','reset'].includes(kind)&&reviewRows.delete(gid)){
    selectedReview=0;saveReviews();reviewSend();
   }
  }
@@ -325,7 +325,7 @@ function deleteLocalData(){
   try{indexedDB.deleteDatabase('radar-monitor-'+user);indexedDB.deleteDatabase(SNAPSHOT_DB);}catch{}
   for(const id of Object.keys(progressState))delete progressState[id];live=[];settings={};template=DEFAULT_TEMPLATE;applySender();mode='live';freshSessionIds=new Set();persist();render();toast('Локальные данные удалены с этого устройства.');
 }
-function legalModal(){modal('Документы и поддержка',`<h3>Политика конфиденциальности</h3><p>VK Leads обрабатывает открытые данные сообществ, которые возвращает VK API: название, ссылка, описание, число подписчиков, публикации и доступность сообщений. Токен авторизации VK хранится только в памяти текущей сессии и не записывается в экспорт.</p><p>История получателей (название, ID, дата отметки, источник и статус), карточки, фильтры, отметки по нишам и шаблон сообщения сохраняются локально в браузере. Персональный подбор работает с вашими отметками и не читает переписку. Данные не продаются и не используются для автоматической рассылки. Новые выгрузки ленты и состояние сборщика шифруются до публикации на GitHub. Предыдущие открытые выгрузки могут остаться в истории. Сервисный ключ сборщика хранится в GitHub Secrets. Сервис входа проверяет подпись запуска или случайную метку в хранилище VK. Для доступа сохраняются подпись приглашения, имя, фамилия, VK ID, хеш кода и время активации. Профиль привязанного сотрудника виден двум руководителям. Для сотрудников обязательны автоматические отчёты с момента входа. На сервер передаются время входов, поисков и переходов к чату, ID сообществ и отметки о результатах. Два руководителя видят статистику за последние 30 дней. При потере связи действия сохраняются на устройстве для повторной отправки. Более ранние переходы и отметки, сделанные при выключенных отчётах, передаются только по кнопке «Передать историю». Отзыв кода удаляет профиль и показатели из «Моей команды». Для отдельного компьютера руководителя используется случайный идентификатор устройства. При отзыве кода сервер отключает связанные сеансы. Ранее сохранённые на устройстве данные могут остаться у пользователя. Раздел «Команда» хранит локальный журнал за 30 дней по московскому времени. В журнале фиксируются входы, действия, время, ID сообществ и статусы. При ранее включённой резервной синхронизации приложение автоматически сохраняет зашифрованные пакеты в хранилище VK. На каждую установку приходится до 48 пакетов в VK. Руководитель может загрузить их через закрытую панель за последние 7 дней и видеть историю за 30 дней. Руководитель может отключить собственную резервную синхронизацию в личных настройках. При синхронизации или выборе экспорта в зашифрованный отчёт также входят идентификатор установки, тип устройства и подписанные параметры запуска VK с вашим ID. Передавайте файл только руководителю. После импорта руководитель видит статистику и журнал. Тексты писем и переписка в отчёт не входят. Для удаления импортированных записей обратитесь к руководителю. Удаление локальных данных не удаляет публичную базу и историю Git; по этому вопросу обратитесь в поддержку.</p><h3>Пользовательское соглашение</h3><p>Письмо адресуется одному выбранному сообществу. «Отправить сразу» передаёт полный шаблон в VK по одному нажатию при наличии разрешения. В режиме «Письмо без чата» требуется подтверждение VK. Массовой и фоновой отправки нет. Вы обязуетесь соблюдать правила VK, уважать отказ от контакта, не отправлять массовые или повторяющиеся предложения и проверять содержание сообщения перед открытием диалога.</p><p>Время «впервые найдено» означает момент обнаружения в вашей локальной базе и не подтверждает дату создания сообщества.</p><h3>Поддержка</h3><p><a class="link" href="https://github.com/German22Fed/vk-leads/issues" target="_blank" rel="noopener noreferrer">Сообщить об ошибке или запросить помощь на GitHub ↗</a></p><p class="modalnote">Для удаления локальных карточек, фильтров и истории нажмите кнопку ниже. Выход из VK также удаляет токен из памяти после перезагрузки.</p><button class="secondary" id="deleteLocalData">Удалить локальные данные</button>`);$('deleteLocalData').onclick=()=>{if(confirm('Удалить карточки, фильтры и историю с этого устройства?'))deleteLocalData();};}
+function legalModal(){modal('Документы и поддержка',`<h3>Политика конфиденциальности</h3><p>VK Leads обрабатывает открытые данные сообществ, которые возвращает VK API: название, ссылка, описание, число подписчиков, публикации и доступность сообщений. Токен авторизации VK хранится только в памяти текущей сессии и не записывается в экспорт.</p><p>История получателей (название, ID, дата отметки, источник и статус), карточки, фильтры, отметки по нишам и шаблон сообщения сохраняются локально в браузере. Персональный подбор работает с вашими отметками и не читает переписку. Данные не продаются и не используются для автоматической рассылки. Новые выгрузки ленты и состояние сборщика шифруются до публикации на GitHub. Предыдущие открытые выгрузки могут остаться в истории. Сервисный ключ сборщика хранится в GitHub Secrets. Сервис входа проверяет подпись запуска или случайную метку в хранилище VK. Для доступа сохраняются подпись приглашения, имя, фамилия, VK ID, хеш кода и время активации. Профиль привязанного сотрудника виден двум руководителям. Для сотрудников обязательны автоматические отчёты с момента входа. Приложение отмечает успешный ответ окна VK или метода отправки отдельно от ручных отметок. На сервер передаются время входов, поисков и переходов к чату, ID сообществ и отметки о результатах. Два руководителя видят статистику за последние 30 дней. При потере связи действия сохраняются на устройстве для повторной отправки. Более ранние переходы и отметки, сделанные при выключенных отчётах, передаются только по кнопке «Передать историю». Отзыв кода удаляет профиль и показатели из «Моей команды». Для отдельного компьютера руководителя используется случайный идентификатор устройства. При отзыве кода сервер отключает связанные сеансы. Ранее сохранённые на устройстве данные могут остаться у пользователя. Раздел «Команда» хранит локальный журнал за 30 дней по московскому времени. В журнале фиксируются входы, действия, время, ID сообществ и статусы. При ранее включённой резервной синхронизации приложение автоматически сохраняет зашифрованные пакеты в хранилище VK. На каждую установку приходится до 48 пакетов в VK. Руководитель может загрузить их через закрытую панель за последние 7 дней и видеть историю за 30 дней. Руководитель может отключить собственную резервную синхронизацию в личных настройках. При синхронизации или выборе экспорта в зашифрованный отчёт также входят идентификатор установки, тип устройства и подписанные параметры запуска VK с вашим ID. Передавайте файл только руководителю. После импорта руководитель видит статистику и журнал. Тексты писем и переписка в отчёт не входят. Для удаления импортированных записей обратитесь к руководителю. Удаление локальных данных не удаляет публичную базу и историю Git; по этому вопросу обратитесь в поддержку.</p><h3>Пользовательское соглашение</h3><p>Письмо адресуется одному выбранному сообществу. «Отправить сразу» передаёт полный шаблон в VK по одному нажатию при наличии разрешения. В режиме «Письмо без чата» требуется подтверждение VK. Массовой и фоновой отправки нет. Вы обязуетесь соблюдать правила VK, уважать отказ от контакта, не отправлять массовые или повторяющиеся предложения и проверять содержание сообщения перед открытием диалога.</p><p>Время «впервые найдено» означает момент обнаружения в вашей локальной базе и не подтверждает дату создания сообщества.</p><h3>Поддержка</h3><p><a class="link" href="https://github.com/German22Fed/vk-leads/issues" target="_blank" rel="noopener noreferrer">Сообщить об ошибке или запросить помощь на GitHub ↗</a></p><p class="modalnote">Для удаления локальных карточек, фильтров и истории нажмите кнопку ниже. Выход из VK также удаляет токен из памяти после перезагрузки.</p><button class="secondary" id="deleteLocalData">Удалить локальные данные</button>`);$('deleteLocalData').onclick=()=>{if(confirm('Удалить карточки, фильтры и историю с этого устройства?'))deleteLocalData();};}
 for(const [id,step] of [['prevPage',-1],['nextPage',1]])$(id).onclick=()=>{currentPage+=step;render();$('cards').scrollIntoView({block:'start',behavior:'instant'});};
 $('closeModal').onclick=()=>$('modal').close();
 document.querySelectorAll('#legalNav,#legalBtn').forEach(el=>el.onclick=legalModal);
@@ -386,7 +386,7 @@ async function checkMessaging(){
  if(n!==probeNumber)return;
  quickMode=next;
  quickInfo=next==='direct'?'«Отправить сразу» отправляет полный шаблон выбранной группе от вашей страницы за одно нажатие.':
-  next==='box'?'Можно открыть письмо без перехода в чат. Отправку нужно подтвердить в VK.':
+  next==='box'?'Автоучёт доступен через окно VK. Подтвердите отправку в VK один раз.':
   'VK не подтвердил возможность отправки без чата. «Написать в VK» сразу ведёт к черновику. Отправку подтвердите в VK.';
  render();
 }
@@ -398,7 +398,7 @@ function contactButtons(g){
  const native=quickButton(g);
  if(native)return native+edit;
  const target=isVkHost(window)?'_top':'_blank';
- return '<a class="messagebtn directDraft" data-action="draft" href="https://vk.ru/im?sel=-'+g.id+'" target="'+target+'" rel="noopener noreferrer" aria-label="Написать в VK — '+esc(g.name)+'">Написать в VK ↗</a>'+edit;
+ return '<a class="messagebtn directDraft" data-action="draft" href="https://vk.ru/im?sel=-'+g.id+'" target="'+target+'" rel="noopener noreferrer" aria-label="Написать в VK — '+esc(g.name)+'">Написать в VK ↗</a>'+(window.leadsAccess?.activity?'<small class="letterHint">Ссылка на чат · без автоучёта</small>':'')+edit;
 }
 function startDraft(event,link,g){
  if(quick.pending||quick.locked(g.id)||mode!=='live'||g.demo||g.canMessage===false){
@@ -422,20 +422,21 @@ function startDraft(event,link,g){
  }).then(r=>toast(r.status==='copied'?'Письмо скопировано. Отправку подтвердите в VK.':'Проверьте черновик. Полный текст доступен в «Текст и статус».'));
 }
 function quickButton(g){
- if(view!=='discover'||mode!=='live'||quickMode==='manual'||!quickEligible(g)||quick.locked(g.id))return '';
+ if(view!=='discover'||mode!=='live'||quickMode==='manual'||!(quickMode==='box'?boxEligible(g):quickEligible(g))||quick.locked(g.id))return '';
  const direct=quickMode==='direct';
  return '<button type="button" class="quickLetter" data-action="quick" data-mode="'+quickMode+'" '+
   (quick.pending?'disabled ':'')+'aria-label="'+(direct?'Отправить полный шаблон сразу в ':'Письмо с подтверждением VK для ')+esc(g.name)+'">'+
-  (direct?'Отправить сразу · полный шаблон':'Письмо без чата · подтвердить в VK')+'</button>';
+  (direct?'Отправить сразу · полный шаблон':'Написать в VK · автоучёт')+'</button>';
 }
-async function runQuickLetter(g,button){
+async function runQuickLetter(g,button,field=null){
  const intent=button.dataset.mode;
  if(quick.pending||intent!==quickMode||!['box','direct'].includes(intent)||mode!=='live'||view!=='discover')return;
- const text=messageFor(g,template);
+ const text=field?field.value:messageFor(g,template);
  const current=()=>{
   const row=live.find(x=>x.id===g.id);
   return mode==='live'&&view==='discover'&&visibleIds.has(g.id)&&intent===quickMode&&
-    quickEligible(row)&&row.name===g.name&&text===messageFor(row,template);
+    (intent==='box'?boxEligible(row):quickEligible(row))&&row.name===g.name&&
+    (field?field.isConnected&&field.value===text:text===messageFor(row,template));
  };
  const task=quick.send({mode:intent,auth,bridge:auth.bridge,g,text,current});
  button.disabled=true;button.textContent='Запрос в VK…';
@@ -444,13 +445,20 @@ async function runQuickLetter(g,button){
    quickMode='manual';quickInfo='VK не разрешил этот способ отправки. Доступен диалог.';
  }
  lastCardsHTML='';
- if(outcome==='sent'){
+ if(outcome==='sent'||(intent==='box'&&outcome==='confirmed')){
    if(!live.some(x=>x.id===g.id))live.push({...g,available:false});
-   setStatus(g,'sent','api');
- }else {if(outcome==='confirmed')teamTrack('draft',g.id);render();}
+   setStatus(g,'sent',outcome==='sent'?'api':'box');
+   if(field?.isConnected&&$('modal').open)$('modal').close();
+ }else {
+  if(field?.isConnected){
+   button.disabled=quick.locked(g.id)||quickMode!==intent;
+   button.textContent=button.disabled?'Проверьте чат в VK':'Написать в VK · автоучёт';
+  }
+  render();
+ }
  const labels={
   sent:'VK подтвердил отправку. Карточка перенесена в «В работе».',
-  confirmed:'VK принял подтверждение. После проверки отметьте «Уже написал».',
+  confirmed:'Окно VK вернуло успешный результат. Отметка добавлена автоматически.',
   cancelled:'Письмо отменено. Карточка осталась в ленте.',
   unsupported:'В этом клиенте действие недоступно. Используйте «Написать в VK».',
   denied:'VK отклонил запрос. Письмо не отправлено.',
@@ -597,7 +605,7 @@ function setStatus(g,status,source='manual'){
  if(!Object.hasOwn(statuses,status))return;
  if(status==='declined'){status='replied';source='refusal';}
  const current=live.find(row=>row.id===g.id)||g;
- if(typeof teamTrack==='function'&&!g.demo&&(current.status!==status||source==='api'))teamTrack(status==='sent'?source:status==='new'?'reset':status,g.id);
+ if(typeof teamTrack==='function'&&!g.demo&&(current.status!==status||source==='api'||source==='box'))teamTrack(status==='sent'?source:status==='new'?'reset':status,g.id);
  const patch={status,seen:status!=='new',statusUpdatedAt:Date.now()};
  if(status==='new')patch.contactTier=null;
  else if(!current.contactTier&&['sent','replied','interested','client'].includes(status))patch.contactTier=score(current).focus?'focus':'other';
@@ -609,6 +617,13 @@ function setStatus(g,status,source='manual'){
 function compose(g){
  const text=messageFor(g,template),insideVk=typeof isVkHost==='function'&&isVkHost(window),plain=dialogUrl(g,''),prepared=dialogUrl(g,text),linkTarget=insideVk?'_top':'_blank';
  modal('Готовое письмо в VK',`<p><b>${esc(g.name)}</b></p><div class="modalrow"><button class="secondary" id="copyDraft">Скопировать письмо</button><a class="secondary" id="openDialog" href="${esc(plain)}" target="${linkTarget}" rel="noopener noreferrer">Открыть чат по ссылке ↗</a></div><p id="copyStatus" role="status" aria-live="polite">Можно скопировать полное письмо со ссылками. Открытие чата не зависит от копирования или подключения API.</p><label for="draft">Готовое сообщение GRM Studio</label><div class="modalrow draftModes"><button type="button" class="secondary" id="fullOffer" aria-pressed="true">Полное письмо</button><button type="button" class="secondary" id="introOffer" aria-pressed="false">Короткий вопрос</button></div><textarea id="draft" rows="18">${esc(text)}</textarea><p id="messageStatus" role="status" aria-live="polite">Ссылка ведёт прямо в диалог VK. Если VK не заполнит строку ввода, вставьте скопированное письмо вручную.</p><div class="modalrow"><a class="primary" id="prepareMessage" href="${esc(prepared)}" target="${linkTarget}" rel="noopener noreferrer">Написать с готовым письмом ↗</a></div><p style="margin-top:14px"><a id="draftLink" class="link" target="${linkTarget}" href="${esc(prepared)}">Открыть в этом окне</a> · <a class="link" target="${linkTarget}" rel="noopener noreferrer" href="https://vk.ru/club${g.id}">Сообщество ↗</a></p><label for="leadStatus">Статус работы (отмечается вручную)</label><select id="leadStatus" class="statusselect">${Object.entries(statuses).map(([k,v])=>`<option value="${k}" ${(g.declined?'declined':g.status)===k?'selected':''}>${v}</option>`).join('')}</select>`);
+ if(typeof quickMode!=='undefined'&&quickMode==='box'&&mode==='live'&&view==='discover'&&boxEligible(g)&&!quick.locked(g.id)){
+  const native=document.createElement('button');
+  native.type='button';native.className='primary';native.dataset.mode='box';native.textContent='Написать в VK · автоучёт';
+  native.onclick=e=>{if(e.isTrusted&&!native.disabled)void runQuickLetter(g,native,$('draft'));};
+  $('prepareMessage').parentElement.before(native);
+  $('messageStatus').textContent='Для автоучёта подтвердите отправку в окне VK. Обычная ссылка на диалог не возвращает результат.';
+ }
  const drafts={fullOffer:text,introOffer:shortIntro(g)};let active='fullOffer';
  for(const key of Object.keys(drafts))$(key).onclick=()=>{
   if(key===active)return;

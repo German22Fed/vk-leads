@@ -11,7 +11,7 @@ export function openTeam(dialog,access,settings){
  <div class="thead"><h2 id="teamTitle">Моя команда</h2><button aria-label="Закрыть" type="button">×</button></div>
  <div class="crew-meta">Руководитель · VK ID ${access.managerId}</div>
  <div class="tbar crew-period" aria-label="Период"><button data-days="1" aria-pressed="true">Сегодня</button><button data-days="-1" aria-pressed="false">Вчера</button><button data-days="7" aria-pressed="false">7 дней</button><button data-days="30" aria-pressed="false">30 дней</button></div>
- <div class="crew-counts"><div>Сотрудники<b>—</b></div><div>Отмечено отправок<b>—</b></div><div>Ответили<b>—</b></div></div>
+ <div class="crew-counts"><div>Сотрудники<b>—</b></div><div>Авто · VK<b>—</b></div><div>Ответили<b>—</b></div></div>
  <div class="crew-health" hidden></div><button class="tprimary crew-add" aria-expanded="false">＋ Добавить сотрудника</button>
  <form hidden><label>Имя или подпись приглашения<input maxlength="60" required autocomplete="off" placeholder="Например, Анна Смирнова"></label>
  <button type="submit" class="tprimary">Создать код</button></form>
@@ -19,9 +19,9 @@ export function openTeam(dialog,access,settings){
  <button class="tprimary" data-copy>Скопировать код</button> <button data-hide>Скрыть</button>
  <p>Передайте код лично. Он виден один раз и действует сутки. Сотрудник вставляет его один раз. В дальнейшем VK Leads узнает его страницу автоматически.</p></div>
  <div role="status" class="crew-note"></div>
- <div class="crew-guide">Обновление каждые 20 секунд. В отчёт входят действия в VK Leads. Ручная отметка не проверяется по переписке. В журнале показаны до 15 последних действий каждого сотрудника.</div><div class="thead"><span class="crew-time">Загружаем…</span><button class="crew-refresh">Обновить</button></div>
+ <div class="crew-guide">Авто · VK учитывает успешные ответы окна VK и API. Ручные отметки и переходы по ссылке сюда не входят. Обновление каждые 20 секунд.</div><div class="thead"><span class="crew-time">Загружаем…</span><button class="crew-refresh">Обновить</button></div>
  <div class="crew-list"></div><div class="crew-invites"></div>
- <details><summary>Как считаются результаты</summary><p>По московскому времени. Вход — запуск, возврат через 30 минут или в новый день. Переход — нажатие кнопки чата, даже если VK не открыл диалог. Повторы видны в числе нажатий. Без отметки — после перехода не зафиксирована отправка, отказ от отправки или сброс.</p><p>«Отмечено отправок» — уникальные сообщества за период по дате отметки. Источник указан отдельно. Ответы включают отметки об ответе, интересе и заказе. Сброс снимает ручные отметки. Итог по команде суммирует показатели сотрудников.</p><p>Личные чаты VK недоступны приложению. Действия вне VK Leads и ещё не полученные отчёты здесь не видны. Прочерк означает отсутствие данных.</p></details>
+ <details><summary>Как считаются результаты</summary><p>По московскому времени. Вход — запуск, возврат через 30 минут или в новый день. Переход — нажатие кнопки чата, даже если VK не открыл диалог. Повторы видны в числе нажатий. Без отметки — после перехода не зафиксирована отправка, отказ от отправки или сброс.</p><p>«Авто · VK» — уникальные сообщества за период по дате события. API возвращает номер сообщения, окно VK — только результат действия. Если есть оба события, приоритет у API. Результаты поступают из приложения сотрудника. Они не подтверждают доставку и не сверяются сервером с перепиской. Ответы включают отметки об ответе, интересе и заказе. Сброс снимает ручные отметки. Итог по команде суммирует показатели сотрудников.</p><p>Личные чаты VK недоступны приложению. Действия вне VK Leads и ещё не полученные отчёты здесь не видны. Прочерк означает отсутствие данных.</p></details>
  </section>`;
  const $=s=>dialog.querySelector(s),root=$('.crew'),form=$('form'),add=$('.crew-add'),field=$('form input'),output=$('.crew-code'),code=$('.crew-code input'),note=$('.crew-note');
  let days=1,busy=false,confirming=null,shownId='',pendingAction=null;
@@ -58,6 +58,40 @@ export function openTeam(dialog,access,settings){
   }
   note.textContent=copied?'Код скопирован.':'Код выделен. Выберите «Скопировать».';
  };
+ async function recipients(row){
+  if(busy||!active())return;
+  const period=days;
+  const page=node('section','crew-auto-list');
+  const back=node('button','crew-options','← К команде');
+  const title=node('h3','','Авто · VK · '+([row.firstName,row.lastName].filter(Boolean).join(' ')||row.name));
+  const help=node('p','tnote','Уникальные сообщества за период «'+periods.find(p=>Number(p.dataset.days)===period).textContent+'». Время по Москве. Успешный ответ VK не гарантирует доставку.');
+  const list=node('div',''),more=node('button','tprimary','Показать ещё');
+  const msg=node('p','tnote','');msg.setAttribute('role','status');
+  page.append(back,title,help,list,msg,more);root.hidden=true;dialog.append(page);dialog.scrollTop=0;
+  let before;
+  const seen=new Set();
+  back.onclick=()=>{page.remove();root.hidden=false;void load();};
+  async function next(){
+   more.disabled=true;msg.textContent='Загружаем…';
+   try{
+    const data=await access.board({action:'list',days:period,recipients:row.id,before});
+    if(!page.isConnected||!active())return;
+    if(!Array.isArray(data.recipients))throw Error();
+    for(const entry of data.recipients){
+     if(!Number.isSafeInteger(entry.gid)||entry.gid<=0||seen.has(entry.gid))continue;
+     seen.add(entry.gid);
+     const line=node('div','crew-destination');
+     const link=node('a','','club'+entry.gid);
+     link.href='https://vk.ru/club'+entry.gid;link.rel='noopener noreferrer';link.target='_blank';
+     line.append(link,node('span','',entry.apiAt?'API':'Окно VK'),node('time','',date(entry.apiAt||entry.at)));
+     list.append(line);
+    }
+    before=data.next;more.hidden=!before;msg.textContent='Показано сообществ · '+seen.size;
+   }catch{msg.textContent='Не удалось загрузить список. Повторите запрос.';more.textContent='Повторить';}
+   finally{more.disabled=false;}
+  }
+  more.onclick=next;await next();
+ }
  function card(row){
   const item=node('article','crew-person'),head=node('div','crew-heading'),title=node('div','crew-name');
   const label=[row.firstName,row.lastName].filter(Boolean).join(' ')||row.name;
@@ -90,7 +124,7 @@ export function openTeam(dialog,access,settings){
   head.append(title,remove);item.append(head);
   if(row.person){
    const stats=node('div','crew-results');
-   for(const [text,n] of [['Отметки отправки',row.sent],['Ответили',row.replied]]){
+   for(const [text,n] of [['Авто · VK',row.automatic??row.api??0],['Ответили',row.replied]]){
     const part=node('span','',text+' ');part.append(node('b','',hasData(row)?n:'—'));stats.append(part);
    }
    const stale=row.synced&&row.sharing&&row.lag>15*60000;
@@ -98,15 +132,21 @@ export function openTeam(dialog,access,settings){
    const details=node('div','crew-breakdown');
    if(hasData(row)){
     if(row.visits!=null)details.append(node('span','','Входы · '+row.visits),node('span','','Поиски · '+row.searches));
-    details.append(node('span','','Сообществ с переходом · '+(row.drafts??'—')),node('span','','Через API · '+(row.api??'—')),node('span','','Только вручную · '+Math.max(0,row.sent-(row.api||0))));
+    details.append(node('span','','Сообществ с переходом · '+(row.drafts??'—')),node('span','','Через API · '+(row.api??'—')),node('span','','Окно VK · '+Math.max(0,(row.automatic||0)-(row.api||0))),node('span','','Только вручную · '+Math.max(0,row.sent-(row.automatic??row.api??0))));
     if(row.clicks!=null)details.append(node('span','','Всего нажатий · '+row.clicks),node('span','','Отметили «Нет» · '+row.unsent));
     if(row.lastAction)details.append(node('span','','Действие · '+date(row.lastAction)+' МСК'));
     if(row.lastSent)details.append(node('span','','Последняя отметка отправки · '+date(row.lastSent)+' МСК'));
    }
    item.append(stats,details);
+   if(row.automatic>0){
+    const show=node('button','crew-receipts','Кому написали · '+row.automatic);
+    show.type='button';
+    show.onclick=()=>void recipients(row);
+    item.append(show);
+   }
    if(row.pending)item.append(node('div','review-gap','Без отметки об отправке · '+row.pending));
    if(row.recent?.length){
-    const labels={draft:'Запрос чата',manual:'Отправка · вручную',api:'Отправка · API',unsent:'Не отправлено',visit:'Вход',search:'Поиск',reset:'Сброс отметки',replied:'Ответ',interested:'Интерес',client:'Заказ'};
+    const labels={draft:'Запрос чата',manual:'Отправка · вручную',box:'Окно VK · успех',api:'Отправка · API',unsent:'Не отправлено',visit:'Вход',search:'Поиск',reset:'Сброс отметки',replied:'Ответ',interested:'Интерес',client:'Заказ'};
     const journal=node('details','crew-journal');
     journal.open=opened.has(row.id);
     journal.ontoggle=()=>{if(journal.isConnected){if(journal.open)opened.add(row.id);else opened.delete(row.id);}};
@@ -138,7 +178,7 @@ export function openTeam(dialog,access,settings){
   health.textContent='Получены отчёты от '+reporting+' из '+employees.length+'. '+
     (reporting<employees.length?'Ожидаем вход остальных сотрудников в обновлённое приложение. Для прошлых отметок на устройстве есть кнопка «Мои отчёты» → «Передать историю».':'')+
     (employees.some(hasData)?' Сообществ с переходом · '+sum('drafts')+' · Без отметки · '+sum('pending')+'. Открытие чата не подтверждает отправку.':'');
-  [employees.length,sum('sent'),sum('replied')].forEach((value,i)=>counts[i].textContent=value);
+  [employees.length,sum('automatic'),sum('replied')].forEach((value,i)=>counts[i].textContent=value);
   const list=$('.crew-list'),invites=$('.crew-invites');
   list.replaceChildren(...employees.map(row=>card({...row,lag:data.at-row.synced})));invites.replaceChildren();
   if(!employees.length)list.append(node('p','tnote','Сотрудники появятся здесь после первого входа по коду.'));
@@ -187,14 +227,14 @@ export function openTeam(dialog,access,settings){
  };
  $('.crew-refresh').onclick=()=>void load();
  dialog.showModal();dialog.scrollTop=0;void load();
- const refresh=()=>{if(!document.hidden&&active())void load('list',{},true);};
+ const refresh=()=>{if(!root.hidden&&!document.hidden&&active())void load('list',{},true);};
  const timer=setInterval(refresh,20000);
  document.addEventListener('visibilitychange',refresh);
- dialog.addEventListener('close',()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);hideCode();root.remove();},{once:true});
+ dialog.addEventListener('close',()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);hideCode();dialog.querySelector('.crew-auto-list')?.remove();root.remove();},{once:true});
 }
 
 export function workEvent(e){
- return Number.isSafeInteger(e.gid)&&e.gid>0&&e.gid<1e12&&['manual','api','draft','unsent','replied','interested','client','reset'].includes(e.kind);
+ return Number.isSafeInteger(e.gid)&&e.gid>0&&e.gid<1e12&&['manual','api','box','draft','unsent','replied','interested','client','reset'].includes(e.kind);
 }
 // Required work reporting is independent of the optional encrypted VK backup.
 export function staffReports(log,from,access,notify){

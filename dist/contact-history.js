@@ -4,22 +4,22 @@ import {launchParams} from './team-recorder.js?v=11.59';
 import {DAY,dayStart} from './team-stats.js?v=11.58';
 const contacts=['sent','replied','interested','client','declined'];
 const labels={sent:'Написали',replied:'Ответили',interested:'Есть интерес',client:'Клиент',declined:'Отказ',hidden:'Не подходит'};
-const sources={manual:'Отметка об отправке',api:'Отправка через VK API',desktop:'Выявлено помощником',result:'По статусу ответа',archive:'Из сохранённой карточки'};
+const sources={manual:'Отметка об отправке',box:'Окно VK · успешный результат',api:'Отправка через VK API',desktop:'Выявлено помощником',result:'По статусу ответа',archive:'Из сохранённой карточки'};
 const valid=id=>Number.isSafeInteger(id)&&id>0;
 const text=s=>String(s||'').trim().slice(0,200);
 export function note(book,id,kind,at,g={},via=''){
  if(!valid(id)||g.demo)return;
  if(kind==='reset'||kind==='new'||kind==='opened'){delete book[id];return;}
  const old=book[id];
- const status=kind==='api'||kind==='manual'?'sent':kind;
+ const status=kind==='api'||kind==='box'||kind==='manual'?'sent':kind;
  if(!contacts.includes(status)&&!(old&&status==='hidden'))return;
- const source=via||(kind==='api'||kind==='manual'?kind:'result');
+ const source=via||(kind==='api'||kind==='box'||kind==='manual'?kind:'result');
  book[id]={id,name:text(g.name)||old?.name||'',status,at:old?.at||at||0,source:old?.source||source};
 }
 export function recover(events,rows,progress,local){
  const book={},cards=new Map(rows.filter(g=>!g.demo).map(g=>[g.id,g]));
  for(const e of events.filter(e=>valid(e?.gid)&&valid(e.at)).sort((a,b)=>a.at-b.at)){
-  if(['manual','api','replied','interested','client','reset','opened','hidden'].includes(e.kind))
+  if(['manual','api','box','replied','interested','client','reset','opened','hidden'].includes(e.kind))
    note(book,e.gid,e.kind,e.at,cards.get(e.gid));
  }
  // Never assign another VK user's unscoped archive to a launch account.
@@ -68,7 +68,7 @@ export function createHistory(win,read,write,getRows,progress,esc,change){
  function record(g,source){
   if(g.demo||!valid(g.id))return;
   const firstNiche=book[g.id]?.niche||nicheFor(g);
-  const via=source==='desktop'?'desktop':source==='api'?'api':g.status==='sent'?'manual':'result';
+  const via=source==='box'?'box':source==='desktop'?'desktop':source==='api'?'api':g.status==='sent'?'manual':'result';
   note(book,g.id,g.declined?'declined':g.status,g.statusUpdatedAt,g,via);
   if(book[g.id])book[g.id].niche=firstNiche;
   write(key,book);
