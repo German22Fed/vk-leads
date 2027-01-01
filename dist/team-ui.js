@@ -100,7 +100,7 @@ if(manager){
 function personalSettings(){
  if(staff){
   dialog.innerHTML='<div class="thead"><h2 id="teamTitle">Мои отчёты</h2><button aria-label="Закрыть" type="button">×</button></div>'+
-   '<p role="status" id="deliveryState"></p><p>Отчёты включены автоматически для работы в команде. Два руководителя видят ваши имя, фамилию и VK ID, входы, поиски, переходы в чат, ID сообществ и отметки за 30 дней. Тексты переписки не передаются.</p>'+
+   '<p role="status" id="deliveryState"></p><h3>Автоучёт на телефоне</h3><p role="status" id="vkModeInfo">Проверяем возможности VK…</p><button type="button" id="vkModeCheck">Проверить автоучёт</button><p>Отчёты включены автоматически для работы в команде. Два руководителя видят ваши имя, фамилию и VK ID, входы, поиски, переходы в чат, ID сообществ и отметки за 30 дней. Тексты переписки не передаются.</p>'+
    '<p>При успешном ответе окна VK результат записывается автоматически. Для обычного чата доступна ручная отметка. Она не прибавляется к автоматическим результатам. Если остались другие диалоги, выберите их из списка. Отправки учитываются за дату отметки. Ответ отметьте в разделе «В работе».</p>';
   dialog.querySelector('.thead button').onclick=()=>dialog.close();
   if(log.get(historyKey)!==from&&log.events().some(e=>workEvent(e)&&e.at<from)){
@@ -110,7 +110,9 @@ function personalSettings(){
    history.onclick=()=>{log.put(historyKey,from);delivery='Передаём историю…';kind='pending';help.remove();history.remove();paint();report(0);};
    dialog.append(help,history);
   }
-  paint();dialog.showModal();dialog.scrollTop=0;return;
+  paint();dialog.showModal();dialog.scrollTop=0;
+  const check=()=>window.dispatchEvent(new Event('leads-check-messaging'));
+  dialog.querySelector('#vkModeCheck').onclick=check;check();return;
  }
  log.visit();sync.schedule();
  dialog.innerHTML='<div class="thead"><h2 id="teamTitle">Настройки моих отчётов</h2><button aria-label="Закрыть" type="button">×</button></div><p>'+log.label+(manager?' · Руководитель · VK ID '+log.account:log.signed?' · VK '+log.account:' · Без входа через VK')+'</p>'+

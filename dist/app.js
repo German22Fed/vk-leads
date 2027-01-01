@@ -4,8 +4,8 @@ import {learnNiches,personalize} from './personal-fit.js?v=11.62';
 import {shortIntro as defaultIntro,responseStats,resultsByTrade} from './lead-priority.js?v=11.60';
 import {reconcileProgress,currentSnapshotRows,pageSlice,rememberProgress,personalArchive,mergeHostedSnapshot} from './feed-performance.js?v=11.62';
 import {VkConnection,errorText,deadline,isVkHost} from './vk-connection.js?v=11.57';
-import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.57';
-import {makeQuickAction,messageMode,quickEligible,boxEligible} from './quick-send.js?v=11.78';
+import {prepareConversation,copyPreparedText} from './message-flow.js?v=11.79';
+import {makeQuickAction,messageMode,quickEligible,boxEligible} from './quick-send.js?v=11.79';
 import {getBridge} from './vk-start.js?v=11.57';
 import {initCollector,collectorRequest} from './collector-ui.js?v=11.57';
 import {SNAPSHOT_DB} from './feed-transport.js?v=11.57';
@@ -27,7 +27,7 @@ const auth = new VkConnection({getBridge,onChange:state=>{
  renderConnection();
  if(state.status==='connected'||state.status==='error')void checkMessaging();
  if(state.status==='connected')window.dispatchEvent(new Event('team-vk-ready'));
- if(state.status==='connecting'){probeNumber++;quickMode='manual';quickInfo='';render();}
+ if(state.status==='connecting'){probeNumber++;probing=false;quickMode='manual';quickInfo='';showMessagingMode();render();}
 }});
 window.addEventListener('team-store',e=>{
  const {key,value,done}=e.detail;
@@ -378,17 +378,50 @@ $('cards').addEventListener('change',e=>{
  const row=live.find(g=>g.id===Number(e.target.closest('[data-id]').dataset.id));
  if(row)setStatus(row,e.target.value);
 });
+let probing=false, watchedBridge=null, lastProbe=0;
+function showMessagingMode(){
+ const label=$('vkModeInfo'),button=$('vkModeCheck');
+ if(button)button.disabled=probing;
+ if(label)label.textContent=probing?'Проверяем поддержку окна VK…':quickInfo||'Откройте мини-приложение внутри VK.';
+}
+function resumeMessaging(){
+ if(!document.hidden&&quickMode==='manual'&&!probing&&!quick.pending&&Date.now()-lastProbe>=3000)void checkMessaging();
+}
+function onHostMessage(event){
+ const type=event?.detail?.type;
+ if(type==='VKWebAppViewRestore')resumeMessaging();
+ if(type==='SetSupportedHandlers'&&quickMode==='manual'&&!probing&&!quick.pending&&
+    event.detail.data?.supportedHandlers?.includes?.('VKWebAppShowMessageBox'))void checkMessaging();
+}
+window.addEventListener('pageshow',resumeMessaging);
+document.addEventListener('visibilitychange',resumeMessaging);
+window.addEventListener('leads-check-messaging',()=>{
+ if(!probing&&!quick.pending)void checkMessaging();else showMessagingMode();
+});
 async function checkMessaging(){
- if(!isVkHost(window))return;
- const n=++probeNumber,bridge=await ensureMessageBridge();
- if(n!==probeNumber)return;
- const next=await messageMode(auth,bridge);
- if(n!==probeNumber)return;
- quickMode=next;
- quickInfo=next==='direct'?'«Отправить сразу» отправляет полный шаблон выбранной группе от вашей страницы за одно нажатие.':
-  next==='box'?'Автоучёт доступен через окно VK. Подтвердите отправку в VK один раз.':
-  'VK не подтвердил возможность отправки без чата. «Написать в VK» сразу ведёт к черновику. Отправку подтвердите в VK.';
- render();
+ if(!isVkHost(window)){showMessagingMode();return;}
+ const n=++probeNumber;
+ probing=true;lastProbe=Date.now();showMessagingMode();
+ try{
+  const bridge=await ensureMessageBridge();
+  if(n!==probeNumber)return;
+  if(bridge&&watchedBridge!==bridge){
+   watchedBridge?.unsubscribe?.(onHostMessage);
+   watchedBridge=bridge;
+   bridge.subscribe?.(onHostMessage);
+  }
+  const next=await messageMode(auth,bridge);
+  if(n!==probeNumber||quick.pending)return;
+  const changed=quickMode!==next;
+  quickMode=next;
+  quickInfo=next==='direct'?'«Отправить сразу» отправляет полный шаблон выбранной группе от вашей страницы за одно нажатие.':
+   next==='box'?'Окно VK доступно. На новых карточках, проверенных за последний час, выберите «Написать в VK · автоучёт» и подтвердите отправку в VK.':
+   'VK не подтвердил поддержку окна отправки. Откройте VK Leads через приложение ВКонтакте и повторите проверку. Обычный чат не сообщает об отправке.';
+  if(changed)render();
+  renderConnection();
+ }finally{
+  if(n===probeNumber){probing=false;showMessagingMode();if(n===1&&quickMode==='manual')setTimeout(resumeMessaging,4500);}
+ }
 }
 function contactButtons(g){
  const canWrite=mode==='live'&&!g.demo&&g.canMessage!==false&&Number.isSafeInteger(g.id)&&g.id>0;
@@ -398,7 +431,7 @@ function contactButtons(g){
  const native=quickButton(g);
  if(native)return native+edit;
  const target=isVkHost(window)?'_top':'_blank';
- return '<a class="messagebtn directDraft" data-action="draft" href="https://vk.ru/im?sel=-'+g.id+'" target="'+target+'" rel="noopener noreferrer" aria-label="Написать в VK — '+esc(g.name)+'">Написать в VK ↗</a>'+(window.leadsAccess?.activity?'<small class="letterHint">Ссылка на чат · без автоучёта</small>':'')+edit;
+ return '<a class="messagebtn directDraft" data-action="draft" href="https://vk.ru/im?sel=-'+g.id+'" target="'+target+'" rel="noopener noreferrer" aria-label="Написать в VK — '+esc(g.name)+'">Написать в VK ↗</a>'+(window.leadsAccess?.activity?'<small class="letterHint">'+(quickMode==='box'&&g.status==='new'&&Number.isFinite(g.verifiedAt)&&Date.now()-g.verifiedAt>3600000?'Проверка старше часа · обновите подбор для автоучёта':quickMode==='manual'?'Чат без автоучёта · проверка в «Мои отчёты»':'Ссылка на чат · без автоучёта')+'</small>':'')+edit;
 }
 function startDraft(event,link,g){
  if(quick.pending||quick.locked(g.id)||mode!=='live'||g.demo||g.canMessage===false){
@@ -422,7 +455,7 @@ function startDraft(event,link,g){
  }).then(r=>toast(r.status==='copied'?'Письмо скопировано. Отправку подтвердите в VK.':'Проверьте черновик. Полный текст доступен в «Текст и статус».'));
 }
 function quickButton(g){
- if(view!=='discover'||mode!=='live'||quickMode==='manual'||!(quickMode==='box'?boxEligible(g):quickEligible(g))||quick.locked(g.id))return '';
+ if((view!=='discover'&&!(view==='saved'&&quickMode==='box'))||mode!=='live'||quickMode==='manual'||!(quickMode==='box'?boxEligible(g):quickEligible(g))||quick.locked(g.id))return '';
  const direct=quickMode==='direct';
  return '<button type="button" class="quickLetter" data-action="quick" data-mode="'+quickMode+'" '+
   (quick.pending?'disabled ':'')+'aria-label="'+(direct?'Отправить полный шаблон сразу в ':'Письмо с подтверждением VK для ')+esc(g.name)+'">'+
@@ -430,15 +463,25 @@ function quickButton(g){
 }
 async function runQuickLetter(g,button,field=null){
  const intent=button.dataset.mode;
- if(quick.pending||intent!==quickMode||!['box','direct'].includes(intent)||mode!=='live'||view!=='discover')return;
+ const sourceView=view;
+ if(quick.pending||intent!==quickMode||!['box','direct'].includes(intent)||mode!=='live'||(view!=='discover'&&!(intent==='box'&&view==='saved')))return;
  const text=field?field.value:messageFor(g,template);
  const current=()=>{
   const row=live.find(x=>x.id===g.id);
-  return mode==='live'&&view==='discover'&&visibleIds.has(g.id)&&intent===quickMode&&
+  return mode==='live'&&view===sourceView&&visibleIds.has(g.id)&&intent===quickMode&&
     (intent==='box'?boxEligible(row):quickEligible(row))&&row.name===g.name&&
     (field?field.isConnected&&field.value===text:text===messageFor(row,template));
  };
- const task=quick.send({mode:intent,auth,bridge:auth.bridge,g,text,current});
+ const membership=reviewAccess?.membership,started=Date.now(),gid=g.id;
+ const onLateSuccess=()=>{
+  if(mode!=='live'||window.leadsAccess!==reviewAccess||reviewAccess?.membership!==membership||
+     Date.now()-started>10*60000||g.id!==gid||g.demo)return;
+  const row=live.find(x=>x.id===gid);
+  if(row?.status==='new'&&!(row.statusUpdatedAt>started))setStatus(row,'sent','box');
+  else teamTrack('box',gid);
+  toast('Получен ответ окна VK. Отправка учтена.');
+ };
+ const task=quick.send({mode:intent,auth,bridge:auth.bridge,g,text,current,onLateSuccess});
  button.disabled=true;button.textContent='Запрос в VK…';
  const outcome=await task;
  if(outcome==='denied'||outcome==='unsupported'){
@@ -617,7 +660,7 @@ function setStatus(g,status,source='manual'){
 function compose(g){
  const text=messageFor(g,template),insideVk=typeof isVkHost==='function'&&isVkHost(window),plain=dialogUrl(g,''),prepared=dialogUrl(g,text),linkTarget=insideVk?'_top':'_blank';
  modal('Готовое письмо в VK',`<p><b>${esc(g.name)}</b></p><div class="modalrow"><button class="secondary" id="copyDraft">Скопировать письмо</button><a class="secondary" id="openDialog" href="${esc(plain)}" target="${linkTarget}" rel="noopener noreferrer">Открыть чат по ссылке ↗</a></div><p id="copyStatus" role="status" aria-live="polite">Можно скопировать полное письмо со ссылками. Открытие чата не зависит от копирования или подключения API.</p><label for="draft">Готовое сообщение GRM Studio</label><div class="modalrow draftModes"><button type="button" class="secondary" id="fullOffer" aria-pressed="true">Полное письмо</button><button type="button" class="secondary" id="introOffer" aria-pressed="false">Короткий вопрос</button></div><textarea id="draft" rows="18">${esc(text)}</textarea><p id="messageStatus" role="status" aria-live="polite">Ссылка ведёт прямо в диалог VK. Если VK не заполнит строку ввода, вставьте скопированное письмо вручную.</p><div class="modalrow"><a class="primary" id="prepareMessage" href="${esc(prepared)}" target="${linkTarget}" rel="noopener noreferrer">Написать с готовым письмом ↗</a></div><p style="margin-top:14px"><a id="draftLink" class="link" target="${linkTarget}" href="${esc(prepared)}">Открыть в этом окне</a> · <a class="link" target="${linkTarget}" rel="noopener noreferrer" href="https://vk.ru/club${g.id}">Сообщество ↗</a></p><label for="leadStatus">Статус работы (отмечается вручную)</label><select id="leadStatus" class="statusselect">${Object.entries(statuses).map(([k,v])=>`<option value="${k}" ${(g.declined?'declined':g.status)===k?'selected':''}>${v}</option>`).join('')}</select>`);
- if(typeof quickMode!=='undefined'&&quickMode==='box'&&mode==='live'&&view==='discover'&&boxEligible(g)&&!quick.locked(g.id)){
+ if(typeof quickMode!=='undefined'&&quickMode==='box'&&mode==='live'&&(view==='discover'||view==='saved')&&boxEligible(g)&&!quick.locked(g.id)){
   const native=document.createElement('button');
   native.type='button';native.className='primary';native.dataset.mode='box';native.textContent='Написать в VK · автоучёт';
   native.onclick=e=>{if(e.isTrusted&&!native.disabled)void runQuickLetter(g,native,$('draft'));};

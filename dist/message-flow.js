@@ -24,7 +24,7 @@ export async function copyPreparedText(text,{bridge,clipboard,legacyCopy=()=>fal
 
 // The host owns the confirmation and the sender identity. Never replace this
 // with messages.send using a community token or an external user's token.
-export async function showPreparedMessage(bridge, groupId, text) {
+export async function showPreparedMessage(bridge, groupId, text, {onLateSuccess, timeout=20000}={}) {
   if (!Number.isSafeInteger(groupId) || groupId <= 0) throw Error('Некорректное сообщество.');
   if (typeof text !== 'string' || !text.trim()) throw Error('Добавьте текст сообщения.');
   if (!bridge?.send || !bridge?.supportsAsync) return {status:'unsupported'};
@@ -38,9 +38,20 @@ export async function showPreparedMessage(bridge, groupId, text) {
   // Preserve every character, paragraph and link, including long templates.
   // Do not fall back or retry after this call: the user may have cancelled,
   // or the host may have accepted the message without returning a response.
-  const result = await deadline(bridge.send('VKWebAppShowMessageBox', {
+  const request = Promise.resolve(bridge.send('VKWebAppShowMessageBox', {
     peer_id: -groupId, message: text,
-  }), 20000, 'VK не ответил за 20 секунд. Проверьте диалог перед повтором, чтобы не отправить письмо дважды.');
+  }));
+  // A slow user may still be editing the native sheet when the UI unlocks.
+  // Keep only this request's own response. A resume event never proves a send.
+  const reason='VK не ответил за 20 секунд. Проверьте диалог перед повтором, чтобы не отправить письмо дважды.';
+  let result;
+  try { result=await deadline(request,timeout,reason); }
+  catch(error){
+    if(error?.message===reason && onLateSuccess){
+      request.then(reply=>{if(reply?.result===true)onLateSuccess();}).catch(()=>{});
+    }
+    throw error;
+  }
   return {status:result?.result === true ? 'confirmed' : 'cancelled'};
 }
 

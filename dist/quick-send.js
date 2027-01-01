@@ -1,5 +1,5 @@
 import {deadline} from './vk-connection.js?v=11.56';
-import {showPreparedMessage} from './message-flow.js?v=11.56';
+import {showPreparedMessage} from './message-flow.js?v=11.79';
 import {isUsableGroup,isAdultGroup} from './vk-data.js?v=11.56';
 
 async function canSend(auth){
@@ -34,7 +34,7 @@ export function makeQuickAction(){
  let pending=false;
  const uncertain=new Set(),done=new Set();
  const locked=id=>uncertain.has(id)||done.has(id);
- async function send({mode,auth,bridge,g,text,current,random=()=>crypto.getRandomValues(new Uint32Array(1))[0]}){
+ async function send({mode,auth,bridge,g,text,current,onLateSuccess,random=()=>crypto.getRandomValues(new Uint32Array(1))[0]}){
   if(pending||locked(g?.id))return 'locked';
   if(!(mode==='box'?boxEligible(g):quickEligible(g))||typeof text!=='string'||!text.trim()||text.length>9000||!current())return 'blocked';
   pending=true;
@@ -42,7 +42,10 @@ export function makeQuickAction(){
   try{
    if(mode==='box'){
     requested=true;
-    const {status}=await showPreparedMessage(bridge,g.id,text);
+    const {status}=await showPreparedMessage(bridge,g.id,text,{onLateSuccess:()=>{
+      if(done.has(g.id))return;
+      done.add(g.id);onLateSuccess?.();
+    }});
     if(status==='confirmed')done.add(g.id);
     return status;
    }
