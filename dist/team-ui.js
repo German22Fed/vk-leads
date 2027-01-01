@@ -1,4 +1,4 @@
-import {openTeam,staffReports,workEvent} from './crew.js?v=11.80';
+import {openTeam,staffReports,workEvent} from './crew.js?v=11.82';
 import {recorder} from './team-recorder.js?v=11.78';
 import {syncEngine,isManager} from './team-sync.js?v=11.64.2';
 import {getBridge,launchReady} from './vk-start.js?v=11.57';
@@ -97,37 +97,11 @@ if(manager){
  reports.onclick=personalSettings;
  reports.hidden=false;
 }
-function phoneControls(){
- if(!staff||typeof access?.phone!=='function')return;
- const section=document.createElement('section');
- section.innerHTML='<h3>Сверка обычных чатов</h3><p>Откройте <a href="https://german22fed.github.io/vk-leads/phone.html" target="_blank" rel="noopener noreferrer">помощника на телефоне</a> в Safari или Firefox. Установите скрипт и только затем создайте код. Он заменит предыдущее подключение. Нужен ваш аккаунт VK. По умолчанию доступны рабочие переходы за сутки.</p><label><input type="checkbox" class="withHistory" style="width:auto"> Включить вчерашние переходы для сверки за 48 часов</label><br><button type="button" class="pair">Код для телефона</button> <button type="button" class="unlink">Отключить</button><p role="status"></p><input hidden readonly aria-label="Одноразовый код телефона" style="width:100%;font-size:16px"><button type="button" hidden class="copy">Скопировать код</button>';
- const info=section.querySelector('p[role]'),field=section.querySelector('input[readonly]'),[pair,unlink,copy]=section.querySelectorAll('button');
- let timer;
- function clear(){clearTimeout(timer);field.value='';field.hidden=copy.hidden=true;}
- dialog.addEventListener('close',clear,{once:true});
- async function action(a){
-  pair.disabled=unlink.disabled=true;clear();info.textContent='Подождите…';
-  try{
-   const r=await access.phone(a,a==='issue'&&section.querySelector('.withHistory').checked);
-   if(!section.isConnected||!dialog.open)return;
-   if(a==='unlink'){info.textContent='Помощник отключён.';return;}
-   if(!/^[a-f0-9]{24}$/.test(r.code))throw Error();
-   field.value=r.code;field.hidden=copy.hidden=false;
-   info.textContent='Код действует 5 минут. Только для вашего телефона. Доступ к рабочим переходам на 12 часов.';
-   timer=setTimeout(()=>{clear();info.textContent='Создайте новый код.'},300000);
-  }catch{info.textContent='Не удалось связаться с сервером. Повторите вход в VK Leads.';}
-  finally{pair.disabled=unlink.disabled=false;}
- }
- field.onclick=()=>field.select();
- copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);info.textContent='Скопировано. Вставьте в помощнике в течение 5 минут.';}catch{field.focus();field.select();info.textContent='Удерживайте выделенный код и нажмите «Скопировать».';}};
- pair.onclick=()=>action('issue');unlink.onclick=()=>action('unlink');
- dialog.querySelector('#vkModeCheck').after(section);
-}
 function personalSettings(){
  if(staff){
   dialog.innerHTML='<div class="thead"><h2 id="teamTitle">Мои отчёты</h2><button aria-label="Закрыть" type="button">×</button></div>'+
-   '<p role="status" id="deliveryState"></p><h3>Автоучёт на телефоне</h3><p role="status" id="vkModeInfo">Проверяем возможности VK…</p><button type="button" id="vkModeCheck">Проверить автоучёт</button><p>Отчёты включены автоматически для работы в команде. Два руководителя видят ваши имя, фамилию и VK ID, входы, поиски, переходы в чат, ID сообществ и отметки за 30 дней. Тексты переписки не передаются.</p>'+
-   '<p>При успешном ответе окна VK результат записывается автоматически. Обычный чат можно сверить помощником. Также доступна ручная отметка. Она не прибавляется к автоматическим результатам. Если остались другие диалоги, выберите их из списка. Отправки учитываются за дату отметки. Ответ отметьте в разделе «В работе».</p>';
+   '<p role="status" id="deliveryState"></p><h3>Автоучёт в VK</h3><p role="status" id="vkModeInfo">Проверяем возможности VK…</p><button type="button" id="vkModeCheck">Проверить автоучёт</button><p>Отчёты включены автоматически для работы в команде. Два руководителя видят ваши имя, фамилию и VK ID, входы, поиски, переходы в чат, ID сообществ и отметки за 30 дней. Тексты переписки не передаются.</p>'+
+   '<p>При успешном ответе окна VK результат записывается автоматически. Для обычного чата доступна ручная отметка. Она не прибавляется к автоматическим результатам. Если остались другие диалоги, выберите их из списка. Отправки учитываются за дату отметки. Ответ отметьте в разделе «В работе».</p>';
   dialog.querySelector('.thead button').onclick=()=>dialog.close();
   if(log.get(historyKey)!==from&&log.events().some(e=>workEvent(e)&&e.at<from)){
    const history=document.createElement('button');
@@ -136,7 +110,7 @@ function personalSettings(){
    history.onclick=()=>{log.put(historyKey,from);delivery='Передаём историю…';kind='pending';help.remove();history.remove();paint();report(0);};
    dialog.append(help,history);
   }
-  phoneControls();paint();dialog.showModal();dialog.scrollTop=0;
+  paint();dialog.showModal();dialog.scrollTop=0;
   const check=()=>window.dispatchEvent(new Event('leads-check-messaging'));
   dialog.querySelector('#vkModeCheck').onclick=check;check();return;
  }

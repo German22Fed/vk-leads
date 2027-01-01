@@ -19,9 +19,9 @@ export function openTeam(dialog,access,settings){
  <button class="tprimary" data-copy>Скопировать код</button> <button data-hide>Скрыть</button>
  <p>Передайте код лично. Он виден один раз и действует сутки. Сотрудник вставляет его один раз. В дальнейшем VK Leads узнает его страницу автоматически.</p></div>
  <div role="status" class="crew-note"></div>
- <div class="crew-guide">Автоучёт объединяет API, окно VK и сверки на телефоне без повторов. Ручные отметки и переходы по ссылке сюда не входят. Обновление каждые 20 секунд.</div><div class="thead"><span class="crew-time">Загружаем…</span><button class="crew-refresh">Обновить</button></div>
+ <div class="crew-guide">Автоучёт учитывает успешные ответы окна VK и API без повторов. Ручные отметки и переходы по ссылке сюда не входят. Обновление каждые 20 секунд.</div><div class="thead"><span class="crew-time">Загружаем…</span><button class="crew-refresh">Обновить</button></div>
  <div class="crew-list"></div><div class="crew-invites"></div>
- <details><summary>Как считаются результаты</summary><p>По московскому времени. Вход — запуск, возврат через 30 минут или в новый день. Переход — нажатие кнопки чата, даже если VK не открыл диалог. Повторы видны в числе нажатий. Без отметки — после перехода не зафиксирована отправка, отказ от отправки или сброс.</p><p>«Автоучёт» — уникальные сообщества за период по дате события. API возвращает номер сообщения, окно VK — только результат действия. Если есть оба события, приоритет у API. Результаты поступают из приложения сотрудника. Они не подтверждают доставку и не сверяются сервером с перепиской. Ответы включают отметки об ответе, интересе и заказе. Сброс снимает ручные отметки. Итог по команде суммирует показатели сотрудников.</p><p>Сверка на телефоне означает, что помощник распознал исходящее в рабочем чате. Это данные с устройства, без подтверждения сервера VK. Счётчики источников могут пересекаться. Действия вне VK Leads и ещё не полученные отчёты здесь не видны. Прочерк означает отсутствие данных.</p></details>
+ <details><summary>Как считаются результаты</summary><p>По московскому времени. Вход — запуск, возврат через 30 минут или в новый день. Переход — нажатие кнопки чата, даже если VK не открыл диалог. Повторы видны в числе нажатий. Без отметки — после перехода не зафиксирована отправка, отказ от отправки или сброс.</p><p>«Автоучёт» — уникальные сообщества за период по дате события. API возвращает номер сообщения, окно VK — только результат действия. Если есть оба события, приоритет у API. Результаты поступают из приложения сотрудника. Они не подтверждают доставку и не сверяются сервером с перепиской. Ответы включают отметки об ответе, интересе и заказе. Сброс снимает ручные отметки. Итог по команде суммирует показатели сотрудников.</p><p>Действия вне VK Leads и ещё не полученные отчёты здесь не видны. Прочерк означает отсутствие данных.</p></details>
  </section>`;
  const $=s=>dialog.querySelector(s),root=$('.crew'),form=$('form'),add=$('.crew-add'),field=$('form input'),output=$('.crew-code'),code=$('.crew-code input'),note=$('.crew-note');
  let days=1,busy=false,confirming=null,shownId='',pendingAction=null;
@@ -83,7 +83,7 @@ export function openTeam(dialog,access,settings){
      const line=node('div','crew-destination');
      const link=node('a','','club'+entry.gid);
      link.href='https://vk.ru/club'+entry.gid;link.rel='noopener noreferrer';link.target='_blank';
-     line.append(link,node('span','',entry.apiAt?'API':entry.boxAt||!entry.mobileAt?'Окно VK':'Телефон'),node('time','',date(entry.apiAt||entry.boxAt||entry.at)));
+     line.append(link,node('span','',entry.apiAt?'API':entry.boxAt||!entry.mobileAt?'Окно VK':'Архив'),node('time','',date(entry.apiAt||entry.boxAt||entry.at)));
      list.append(line);
     }
     before=data.next;more.hidden=!before;msg.textContent='Показано сообществ · '+seen.size;
@@ -133,7 +133,7 @@ export function openTeam(dialog,access,settings){
    if(hasData(row)){
     if(row.visits!=null)details.append(node('span','','Входы · '+row.visits),node('span','','Поиски · '+row.searches));
     details.append(node('span','','Сообществ с переходом · '+(row.drafts??'—')),node('span','','Через API · '+(row.api??'—')),node('span','','Окно VK · '+Math.max(0,(row.automatic||0)-(row.api||0))),node('span','','Только вручную · '+Math.max(0,row.sent-(row.reconciled??row.automatic??row.api??0))));
-    if(row.mobile!=null)details.append(node('span','','Сверено на телефоне · '+row.mobile));
+    if(row.mobile>0)details.append(node('span','','Архивные сверки · '+row.mobile));
     if(row.clicks!=null)details.append(node('span','','Всего нажатий · '+row.clicks),node('span','','Отметили «Нет» · '+row.unsent));
     if(row.lastAction)details.append(node('span','','Действие · '+date(row.lastAction)+' МСК'));
     if(row.lastSent)details.append(node('span','','Последняя отметка отправки · '+date(row.lastSent)+' МСК'));
@@ -147,7 +147,7 @@ export function openTeam(dialog,access,settings){
    }
    if(row.pending)item.append(node('div','review-gap','Без отметки об отправке · '+row.pending));
    if(row.recent?.length){
-    const labels={mobile:'Сверка на телефоне',draft:'Запрос чата',manual:'Отправка · вручную',box:'Окно VK · успех',api:'Отправка · API',unsent:'Не отправлено',visit:'Вход',search:'Поиск',reset:'Сброс отметки',replied:'Ответ',interested:'Интерес',client:'Заказ'};
+    const labels={mobile:'Архивная сверка',draft:'Запрос чата',manual:'Отправка · вручную',box:'Окно VK · успех',api:'Отправка · API',unsent:'Не отправлено',visit:'Вход',search:'Поиск',reset:'Сброс отметки',replied:'Ответ',interested:'Интерес',client:'Заказ'};
     const journal=node('details','crew-journal');
     journal.open=opened.has(row.id);
     journal.ontoggle=()=>{if(journal.isConnected){if(journal.open)opened.add(row.id);else opened.delete(row.id);}};
