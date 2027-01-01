@@ -74,7 +74,7 @@ function mount(){
  side.querySelector('.workspace').innerHTML=logo+'<div>GRM Studio<small>VK Leads · Подбор клиентов</small></div>';
  side.querySelector('.navlabel').textContent='Разделы';
  side.querySelector('.second').textContent='Сервис';
- side.querySelector('.sidebottom small').textContent='VK Leads · 11.80';
+ side.querySelector('.sidebottom small').textContent='VK Leads · 11.81';
  side.querySelector('nav').setAttribute('aria-label','Разделы приложения');
  const nav=[...side.querySelectorAll('button.nav')];
  const labels={};

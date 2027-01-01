@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const input=$('inviteCode'),button=$('gateSubmit'),note=$('gateNote');
 let token='',lastOK=0,checking=false,loaded=false;
 const desktop=location.protocol==='vkleads:';
-const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.80');
+const team=()=>desktop?Promise.resolve():import('./team-ui.js?v=11.81');
 const staff=!!launch&&!owner&&!desktop;
 const pasteButton=$('pasteInvite'),pasteHint=$('pasteHint');
 function codeFields(show){
@@ -399,7 +399,7 @@ async function login(code){
   };
   window.leadsAccess={managerId,firstName:result.firstName,membership:result.membership,
    board:managerId?body=>invoke('/team',body):null,
-   phone:result.staff?action=>invoke('/mobile',{action}):null,
+   phone:result.staff?(action,history=false)=>invoke('/mobile',{action,history}):null,
    activity:result.staff?body=>invoke('/activity',{...body,review:true}):null,
    prefix:result.staff||launch?.get('vk_user_id')==='200001135035'?'staff.'+launch.get('vk_user_id')+'.':'',url:api+'/feed',cache:null,fallbackUrls:[],timeoutMs:24000,fetchImpl:(_,opts)=>accessViaVK?accessViaVK.feed():post('/feed',{token},opts?.signal)};
   await team();
@@ -419,11 +419,11 @@ async function login(code){
    waitForNetwork();
    $('gateHint').textContent='Если вы уже входили с этой страницы VK, повторно вводить код не нужно.';
    note.textContent=(e.notice|| (window.navigator?.onLine===false?'Нет соединения с интернетом.':'Сервер входа недоступен. Попробуйте переключиться между Wi-Fi и мобильным интернетом.'))+
-    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.80';
+    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.81';
    return;
   }
   const reason=e?.notice||(e?.network?'Не удалось связаться с сервером входа.':'Не удалось завершить вход в VK.');
-  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.80';
+  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.81';
  }
  finally{button.disabled=false;}
 }

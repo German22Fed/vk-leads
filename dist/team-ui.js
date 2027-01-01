@@ -100,15 +100,15 @@ if(manager){
 function phoneControls(){
  if(!staff||typeof access?.phone!=='function')return;
  const section=document.createElement('section');
- section.innerHTML='<h3>Сверка обычных чатов</h3><p>Откройте <a href="https://german22fed.github.io/vk-leads/phone.html" target="_blank" rel="noopener noreferrer">помощника на телефоне</a> в Safari или Firefox. Установите скрипт и только затем создайте код. Он заменит предыдущее подключение. Нужен ваш аккаунт VK.</p><button type="button" class="pair">Код для телефона</button> <button type="button" class="unlink">Отключить</button><p role="status"></p><input hidden readonly aria-label="Одноразовый код телефона" style="width:100%;font-size:16px"><button type="button" hidden class="copy">Скопировать код</button>';
- const info=section.querySelector('p[role]'),field=section.querySelector('input'),[pair,unlink,copy]=section.querySelectorAll('button');
+ section.innerHTML='<h3>Сверка обычных чатов</h3><p>Откройте <a href="https://german22fed.github.io/vk-leads/phone.html" target="_blank" rel="noopener noreferrer">помощника на телефоне</a> в Safari или Firefox. Установите скрипт и только затем создайте код. Он заменит предыдущее подключение. Нужен ваш аккаунт VK. По умолчанию доступны рабочие переходы за сутки.</p><label><input type="checkbox" class="withHistory" style="width:auto"> Включить вчерашние переходы для сверки за 48 часов</label><br><button type="button" class="pair">Код для телефона</button> <button type="button" class="unlink">Отключить</button><p role="status"></p><input hidden readonly aria-label="Одноразовый код телефона" style="width:100%;font-size:16px"><button type="button" hidden class="copy">Скопировать код</button>';
+ const info=section.querySelector('p[role]'),field=section.querySelector('input[readonly]'),[pair,unlink,copy]=section.querySelectorAll('button');
  let timer;
  function clear(){clearTimeout(timer);field.value='';field.hidden=copy.hidden=true;}
  dialog.addEventListener('close',clear,{once:true});
  async function action(a){
   pair.disabled=unlink.disabled=true;clear();info.textContent='Подождите…';
   try{
-   const r=await access.phone(a);
+   const r=await access.phone(a,a==='issue'&&section.querySelector('.withHistory').checked);
    if(!section.isConnected||!dialog.open)return;
    if(a==='unlink'){info.textContent='Помощник отключён.';return;}
    if(!/^[a-f0-9]{24}$/.test(r.code))throw Error();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VK Leads · Сверка рабочих чатов
 // @namespace    https://german22fed.github.io/vk-leads/
-// @version      0.1.0
+// @version      0.2.0
 // @description  Проверка только выбранных рабочих диалогов по запросу сотрудника. Без чтения текста.
 // @match        https://german22fed.github.io/vk-leads/phone.html*
 // @match        https://m.vk.ru/im*
@@ -22,11 +22,11 @@
  const read=async()=>JSON.parse(await GM.getValue(key,'null'));
  const save=b=>GM.setValue(key,JSON.stringify(b));
  const positive=n=>Number.isSafeInteger(n)&&n>0;
- const validJob=j=>positive(j.gid)&&j.gid<1e12&&positive(j.at)&&j.at>=Date.now()-86400000&&j.at<=Date.now()+60000;
+ const validJob=j=>positive(j.gid)&&j.gid<1e12&&positive(j.at)&&j.at>=Date.now()-172800000&&j.at<=Date.now()+60000;
  const active=b=>b&&Date.now()<b.expires;
  async function handle({op,person,jobs,id}){
   const b=await read();
-  if(op==='ping')return {ok:true};
+  if(op==='ping')return {ok:true,version:'0.2.0'};
   if(op==='clear'){
    if(!id||b?.id===id)await GM.deleteValue(key);
    return {};
@@ -35,8 +35,10 @@
   if(op==='read'){
    if(!b)return {};
    if(b.person!==person||Date.now()>b.expires+3600000){await GM.deleteValue(key);return {};}
+   if(!b.reason&&active(b))return {running:true};
    return {id:b.id,rows:b.rows,checked:b.checked,reason:b.reason||'Сверка прервана.'};
   }
+  if(active(b)&&!b.reason)throw Error();
   if(op!=='start'||!Array.isArray(jobs)||!jobs.length||jobs.length>10||!jobs.every(validJob)||new Set(jobs.map(j=>j.gid)).size!==jobs.length)throw Error();
   const nonce=Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');
   await save({person,id:nonce,jobs:jobs.map(({gid,at})=>({gid,at})),rows:[],checked:[],expires:Date.now()+300000});
@@ -100,7 +102,7 @@
    if(!positive(mid)||cid&&cid!==String(-job.gid)||sender&&sender!==b.person)continue;
    if(el.matches('[data-out="0"],[data-out="false"],[data-is-outgoing="false"],.im-mess_in,[class*="Message--incoming"]'))continue;
    if(sender!==b.person&&!(owner===b.person&&outgoing))continue;
-   if(!cid&&!document.querySelector('a[href="/club'+job.gid+'"],a[href="/public'+job.gid+'"]')&&!document.querySelector('[data-active-peer-id="-'+job.gid+'"]'))continue;
+   if(!cid&&!el.closest('[data-active-peer-id="-'+job.gid+'"]')&&!document.querySelector('header a[href="/club'+job.gid+'"],header a[href="/public'+job.gid+'"]'))continue;
    const sent=timestamp(el);
    if(positive(sent)&&sent>=job.at&&sent<=Math.min(Date.now()+5000,job.at+7200000))return {gid:job.gid,at:job.at,mid,sent};
   }
@@ -110,13 +112,13 @@
  for(let i=0;i<16&&!stopped&&active(b);i++){
   await delay(500);
   if(peer()!==String(-job.gid)||!root.isConnected){root.remove();return;}
-  if(document.hidden){prior=null;continue;}
+  if(document.hidden){stopped=true;break;}
   const row=detect();
   if(row&&prior?.mid===row.mid&&prior.sent===row.sent){matched=row;break;}
   prior=row;
  }
  if((await read())?.id!==b.id||peer()!==String(-job.gid)){root.remove();return;}
- if(!stopped&&!document.hidden&&active(b)){
+ if(!stopped&&!document.hidden&&active(b)&&root.isConnected){
   if(matched)b.rows.push(matched);
   b.checked.push(job);
  }else stopped=true;
