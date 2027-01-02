@@ -231,7 +231,11 @@ async function submit(body){
    const out=await request('/login',body,12000);
    if(out.r.status<500)return out;
    if(attempt===3){
-    if(staff&&!body.code&&!waiting)throw Object.assign(Error(),{unavailable:true,notice:'Сервис входа временно недоступен.'});
+    if(launch&&!desktop&&!body.code&&!waiting){
+     const alternate=await tryVK(body);
+     if(alternate)return alternate;
+     throw Object.assign(Error(),{unavailable:true,notice:'Сервис входа временно недоступен.'});
+    }
     return out;
    }
   }catch(e){
@@ -330,11 +334,11 @@ function recover(){
 }
 function waitForNetwork(){
  recovering=true;
- if(retries<2&&window.navigator?.onLine!==false){
-  retryTimer=setTimeout(recover,[12000,25000][retries++]);
+ if(window.navigator?.onLine!==false){
+  retryTimer=setTimeout(recover,[12000,25000,60000][Math.min(2,retries++)]);
  }
 }
-if(staff){
+if(launch&&!desktop){
  window.addEventListener('online',recover);
  window.addEventListener('pageshow',recover);
  document.addEventListener('visibilitychange',recover);
@@ -404,7 +408,7 @@ async function login(code){
   await team();
   await window.leadsAccess.profileReady;
   if(result.staff&&enrolling)window.dispatchEvent?.(new Event('leads-enrolled'));
-  await import('./app.js?v=11.79');
+  await import('./app.js?v=11.83');
   if(!token&&(!accessViaVK||accessViaVK.remaining()<=0))return lock();
   loaded=true;document.body.classList.remove('locked');
   window.addEventListener('pagehide',()=>{document.body.classList.add('locked');document.querySelectorAll('dialog[open]').forEach(d=>d.close());});
@@ -414,15 +418,15 @@ async function login(code){
   setInterval(recheck,30000);
  }catch(e){
   if(token||accessViaVK){note.textContent='Не удалось загрузить приложение. Обновите страницу.';button.onclick=()=>location.reload();return;}
-  if(staff&&!code&&!waiting&&input.hidden&&(e?.network||e?.unavailable)){
+  if(launch&&!desktop&&!code&&!waiting&&input.hidden&&(e?.network||e?.unavailable)){
    waitForNetwork();
    $('gateHint').textContent='Если вы уже входили с этой страницы VK, повторно вводить код не нужно.';
    note.textContent=(e.notice|| (window.navigator?.onLine===false?'Нет соединения с интернетом.':'Сервер входа недоступен. Попробуйте переключиться между Wi-Fi и мобильным интернетом.'))+
-    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.82';
+    ' После восстановления сети или возврата в VK вход повторится автоматически. Версия 11.83';
    return;
   }
   const reason=e?.notice||(e?.network?'Не удалось связаться с сервером входа.':'Не удалось завершить вход в VK.');
-  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.82';
+  note.textContent=reason+' Попробуйте другую сеть и нажмите «'+(waiting?'Проверить сейчас':input.hidden?'Повторить вход':'Войти')+'». Версия 11.83';
  }
  finally{button.disabled=false;}
 }

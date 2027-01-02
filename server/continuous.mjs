@@ -169,8 +169,12 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
   const candidates=selectRechecks(engine.state.records,clock());
   const extras=brandChecks(engine.state.records,clock(),Math.min(96,RECHECK_LIMIT-candidates.length),24);
   candidates.push(...extras);
+  // Bound slow wall requests. Unchecked candidates stay queued, never
+  // substitute missing responses for completed VK verifications.
+  let attempted=0,wallFailures=0;
   if(candidates.length){
-    for(let offset=0;offset<candidates.length;offset+=99){
+    checks:for(let offset=0;offset<candidates.length;offset+=99){
+    if(clock()-startedAt>11*60000)break;
     const batch=candidates.slice(offset,offset+99);
     const ids=batch.map(r=>r.id), requested=[1,...ids];
     const rows=groupRows(await api('groups.getById',{group_ids:requested.join(','),fields}),requested,{allowIncomplete:true});
@@ -181,7 +185,10 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
       rec.available=isLeadFitGroup(row)||possibleBrand(row);
       if(!rec.available)continue;
       const normalized=normalizeGroup(row);rec.group={...rec.group,...normalized,oldestOwnedPhotoAt:Math.min(rec.group.oldestOwnedPhotoAt??Infinity,normalized.oldestOwnedPhotoAt??Infinity)===Infinity?null:Math.min(rec.group.oldestOwnedPhotoAt??Infinity,normalized.oldestOwnedPhotoAt??Infinity),verifiedAt:clock(),verification:'groups.getById'};
+      if(clock()-startedAt>11*60000)break checks;
       await engine.inspectWall(rec);
+      attempted++;
+      if(rec.wallError)wallFailures++;
       if(!rec.wallError)rec.brandCheckedAt=rec.wallCheckedAt;
     }
     }
@@ -198,7 +205,7 @@ export async function collectOnce({previous=null,api,clock=Date.now,discover=fin
   engine.state.runs=engine.state.runs.slice(0,10).map(({error,...r})=>r);
   return {state:engine.state,feed:{version:1,status:'ok',updatedAt:now,startedAt:engine.state.bootstrap.at,
     observation:{checked:run.checked,returned:run.returned,deleted:run.deleted,usable:run.usable,omitted:run.omitted,incomplete:run.incomplete,tracked:Object.keys(engine.state.records).length,frontierProbes:Object.keys(engine.state.frontierWatch.probes).length,frontierCandidates:groups.filter(g=>g.observation.appearance.kind==='frontier_candidate').length},
-    verification:{artwork,limit:RECHECK_LIMIT,attempted:candidates.length,published:groups.length,brandChecks:extras.length,
+    verification:{artwork,limit:RECHECK_LIMIT,attempted,wallFailures,queued:candidates.length,published:groups.length,brandChecks:extras.length,
       brandMatches:extras.filter(r=>eligible(r,now)).length},
     coverage:{...diagnostics,secondLook,requalified:renames.length,scanStart,scanEnd:scanStart+run.checked-1,checkedThisPass:run.checked,aheadCheck:engine.state.aheadCheck,
       gapSeconds:previousRun?Math.round((run.startedAt-previousRun.finishedAt)/1000):null,

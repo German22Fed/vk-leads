@@ -90,7 +90,7 @@ export async function exchangeVK(service,seen,request=fetch,clock=Date.now){
  return {sent,failed};
 }
 export function runVKExchange(service){
- let timer,stopped=false,started=false;
+ let timer,stopped=false,started=false,nextCheck=0;
  const seen=new Map();
  async function run(){
   let pause=6500;
@@ -98,6 +98,11 @@ export function runVKExchange(service){
    const {sent,failed}=await exchangeVK(service,seen);
    if(!started||sent||failed)console.log(failed?'VK sign-in relay: incomplete':sent?'VK sign-in relay: reply delivered':'VK sign-in relay: available');
    started=true;
+   // Pending activations should not have to wait for a complete ID scan.
+   if(Date.now()>=nextCheck){
+    nextCheck=Date.now()+60000;
+    void verifyTeam(service,Date.now()).catch(()=>{});
+   }
   }catch{
    if(started)console.log('VK sign-in relay unavailable');
    started=false;pause=15000;

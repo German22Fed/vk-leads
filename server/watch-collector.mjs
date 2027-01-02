@@ -8,17 +8,36 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 // One bounded session, one writer. Publication does not depend on Pages builds.
 export async function watchCollector({collect,publish,heartbeat,clock=Date.now,sleep=pause,minutes=50,cadenceMs=300000}){
   if(!Number.isFinite(minutes)||minutes<1||minutes>50)throw Error('Invalid monitoring duration');
-  const started=clock(),deadline=started+minutes*60000;let passes=0;
+  const started=clock(),deadline=started+minutes*60000;let passes=0,failures=0;
   while(clock()<deadline){
     const passStart=clock();
-    await collect();passes++;
+    try{await collect();}
+    catch(error){
+      if(error?.retryCycle!==true)throw error;
+      // The verification relay stays alive even if the group API is down.
+      // Failed scans never advance either the ID frontier or lastSuccessAt.
+      const backoff=[30000,90000,180000,300000][Math.min(failures++,3)];
+      await sleep(Math.max(0,Math.min(backoff,deadline-clock())));
+      continue;
+    }
+    failures=0;passes++;
     const next=clock()+Math.max(0,cadenceMs-(clock()-passStart));
     await heartbeat({mode:'watch',sessionStartedAt:started,sessionEndsAt:deadline,pass:passes,lastSuccessAt:clock(),targetIntervalSeconds:cadenceMs/1000,nextCheckAt:Math.min(next,deadline)});
     await publish();
     if(clock()>=deadline)break;
     await sleep(Math.min(Math.max(0,next-clock()),deadline-clock()));
   }
-  return {passes,started,finished:clock()};
+  return {passes,started,finished:clock(),failures};
+}
+
+// A failed VK read must not leave the decrypted working state available
+// to the publisher. Use only the previous sealed pair for access refreshes.
+export async function refreshAccess({feed,state,service,now,verify}){
+  if(feed.protected!==1||state.protected!==1||!feed.wrapped||!feed.cipher||!state.cipher)throw Error('Missing sealed pair');
+  if(feed.login?.at>now-12*60000&&feed.login.at<=now+120000)return null;
+  const login=await verify(service);
+  if(!login?.team||!login.checks.some(c=>c.digest))return null;
+  const {login:old,...rest}=feed;return {login,...rest};
 }
 
 export async function saveCheckpoint({run=exec,sleep=pause}={}){
@@ -61,13 +80,32 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     const result=await watchCollector({minutes:Number(process.env.MONITOR_MINUTES||50),
       collect:async()=>{
         stage='VK collection';
-        const cycle=()=>exec(process.execPath,['server/run-continuous.mjs'],{timeout:15*60000,maxBuffer:1024*1024});
-        try{await cycle();}catch(e){
-          // Retry only an ordinary exit after a failed VK cycle. Never publish
-          // its unsealed work tree, nor retry a timed out or interrupted child.
-          if(e.code!==1||!e.stderr?.includes('Сбор не завершён'))throw e;
-          console.warn('Interrupted VK cycle. Retrying once in 30 seconds.');
-          await pause(30000);await cycle();
+        const hosted=process.env.GITHUB_ACTIONS==='true'&&!!process.env.VK_SERVICE_TOKEN;
+        if(hosted){
+          const file='dist/community-feed.json';
+          const box=JSON.parse(await readFile(file,'utf8'));
+          if(box.protected===1&&(!box.login?.at||Date.now()-box.login.at>=12*60000)){
+            const {refreshVerification}=await import('./run-continuous.mjs');
+            const state=JSON.parse(await readFile('collector-data/state.json','utf8'));
+            const next=await refreshAccess({feed:box,state,now:Date.now(),service:process.env.VK_SERVICE_TOKEN,verify:refreshVerification});
+            if(next){
+              stage='access publication';
+              await writeFile(file+'.tmp',JSON.stringify(next));await rename(file+'.tmp',file);
+              await saveCheckpoint();console.log('VK access refreshed independently. Feed time unchanged.');
+            }
+          }
+        }
+        stage='VK collection';
+        try{
+          const {stdout}=await exec(process.execPath,['server/run-continuous.mjs'],{timeout:15*60000,maxBuffer:1024*1024});
+          const metrics=stdout.match(/^Verified: checked=(\d+) cards=(\d+)$/m);
+          if(metrics)console.log('Verified: checked='+metrics[1]+' cards='+metrics[2]);
+        }catch(e){
+          if(!hosted||(!e.killed&&(e.code!==1||!e.stderr?.includes('Сбор не завершён'))))throw e;
+          const kind=e.killed?'timeout':e.stderr?.match(/VK read: (network|response|code \d{1,4})\b/)?.[1]||'validation';
+          console.warn('::warning::VK collection interrupted ('+kind+'). Keeping previous sealed checkpoint.');
+          if(['code 5','code 15','code 27','code 28','code 100'].includes(kind))throw e;
+          throw Object.assign(Error('Incomplete VK cycle'),{retryCycle:true});
         }
         stage='snapshot preparation';
       },
@@ -75,6 +113,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
       publish:async()=>{stage='GitHub publication';await saveCheckpoint();console.log('Verified feed and checkpoint published.');}
     });
     console.log(`Monitoring session finished: ${result.passes} passes.`);
+    if(!result.passes)console.warn('::warning::No successful VK scan. Next monitoring session will retry.');
   }catch{console.error(`Monitoring stopped during ${stage}. Last published checkpoint is preserved.`);process.exitCode=1;}
   finally{stop?.();}
 }
