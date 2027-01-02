@@ -6,8 +6,28 @@ const valid=id=>typeof id==='string'&&/^[1-9]\d{0,11}$/.test(id);
 function auth(service,day){
  return Buffer.from(hkdfSync('sha256',service,'vk-leads-54829568','team-verification-only:'+day,32)).toString('hex');
 }
-async function vk(service,method,params,request){
+// Only retry reads for transient failures. VK storage writes and the
+// time-sensitive challenge loop must not be replayed or held up here.
+export async function identityRead(service,method,params,request,attempts=3){
+ if(!['storage.get','users.get'].includes(method))throw Error('Expected read');
+ for(let i=0;i<attempts;i++){
+  if(i)await new Promise(r=>setTimeout(r,i*1000));
+  let res,data;
+  try{
+   res=await request('https://api.vk.com/method/'+method,{method:'POST',redirect:'error',signal:AbortSignal.timeout(6000),
+    body:new URLSearchParams({v:'5.199',access_token:service,...params})});
+   data=await res.json();
+  }catch{continue;}
+  const code=Number(data?.error?.error_code)||-1;
+  if(res.ok&&!data?.error&&Array.isArray(data?.response))return data.response;
+  if(i+1===attempts||!(code===6||code===10||code===-1&&(res.status===429||res.status>=500)))
+   throw Object.assign(Error('VK unavailable'),{code});
+ }
+ throw Error('VK unavailable');
+}
+async function vk(service,method,params,request,attempts){
  await delay();
+ if(method!=='storage.set')return identityRead(service,method,params,request,attempts);
  const res=await request('https://api.vk.com/method/'+method,{method:'POST',redirect:'error',signal:AbortSignal.timeout(6000),
   body:new URLSearchParams({v:'5.199',access_token:service,...params})});
  const data=await res.json();
@@ -74,7 +94,7 @@ export async function exchangeVK(service,seen,request=fetch,clock=Date.now){
  let sent=0,failed=0;
  for(const id of ids){
   try{
-   const rows=await vk(service,'storage.get',{user_id:id,keys:'vl73_request,vl67_staff'},request);
+   const rows=await vk(service,'storage.get',{user_id:id,keys:'vl73_request,vl67_staff'},request,1);
    const get=k=>rows.find(r=>r.key===k)?.value;
    const challenge=get('vl73_request'),marker=get('vl67_staff');
    if(!/^\d{13}\.[a-f0-9]{32}$/.test(challenge)||seen.get(id)===challenge||!/^\d{13}\.[a-f0-9]{64}$/.test(marker))continue;
